@@ -54,7 +54,8 @@ object LinkParser {
             fp = q["fp"] ?: "chrome", alpn = q["alpn"] ?: "",
             pin = q["pcs"] ?: "", vcn = q["vcn"] ?: "",
             autoPin = security == "tls" && (insecure || (q["pcs"].isNullOrBlank() && q["vcn"].isNullOrBlank())),
-            pbk = q["pbk"] ?: "", sid = q["sid"] ?: "", spx = q["spx"] ?: ""
+            pbk = q["pbk"] ?: "", sid = q["sid"] ?: "", spx = q["spx"] ?: "",
+            fragment = q["fragment"] == "1" || q["fragment"] == "true"
         )
     }
 

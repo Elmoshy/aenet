@@ -121,7 +121,11 @@ public static class ServerEditor
         var sid = Box(s.Sid);
         var spx = Box(s.Spx);
         var frag = new CheckBox { Content = "Fragment TLS hello (helps against filtering)", Foreground = Brushes.White, IsChecked = s.Fragment };
-        var insec = new CheckBox { Content = "Trust any certificate (insecure, old Xray only)", Foreground = Brushes.White, IsChecked = s.AllowInsecure };
+        var apin = new CheckBox
+        {
+            Content = new TextBlock { Text = "Pin the server certificate automatically when the normal check fails (fake SNI, expired)", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White },
+            IsChecked = s.AutoPin
+        };
 
         bool NotSs() => proto.Value != "ss";
         bool Tls() => NotSs() && sec.Value == "tls";
@@ -151,7 +155,7 @@ public static class ServerEditor
         AddRow("Short ID", sid, Real);
         AddRow("SpiderX", spx, Real);
         AddRow("", frag, NotSs);
-        AddRow("", insec, Tls);
+        AddRow("", apin, Tls);
 
         void Refresh()
         {
@@ -215,8 +219,8 @@ public static class ServerEditor
             r.Sid = sid.Text.Trim();
             r.Spx = spx.Text.Trim();
             r.Fragment = frag.IsChecked == true;
-            r.AllowInsecure = insec.IsChecked == true;
-            if (r.Protocol == "ss") { r.Network = "tcp"; r.Security = "none"; r.Fragment = false; r.AllowInsecure = false; }
+            r.AutoPin = apin.IsChecked == true;
+            if (r.Protocol == "ss") { r.Network = "tcp"; r.Security = "none"; r.Fragment = false; }
             r.Sub = ""; // edited by hand: keep it when the subscription refreshes
             result = r;
             w.Close();

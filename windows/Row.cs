@@ -12,12 +12,13 @@ public class Row : INotifyPropertyChanged
     public Row(Server s) { S = s; }
 
     public string Title => S.Name;
-    public string Detail => $"{S.Protocol.ToUpperInvariant()}   {S.Address}:{S.Port}" + (S.AllowInsecure ? "   INSECURE" : "");
-    public void Refresh() => N(nameof(Detail));
+    public string Detail => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port} · {S.Network}/{S.Security}" +
+        (S.Pin.Length > 0 ? " · pinned" : "") + (S.Fragment ? " · frag" : "");
+    public void Refresh() { N(nameof(Title)); N(nameof(Detail)); }
 
-    string ping = "—";
+    string ping = "- ms";
     public string Ping { get => ping; set { ping = value; N(nameof(Ping)); N(nameof(PingBrush)); } }
-    public Brush PingBrush => ping.EndsWith("ms") ? Ok : ping == "—" ? Grey : Err;
+    public Brush PingBrush => ping == "- ms" || ping == "..." ? Grey : ping.EndsWith(" ms") ? Ok : Err;
 
     public event PropertyChangedEventHandler PropertyChanged;
     void N(string p) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));

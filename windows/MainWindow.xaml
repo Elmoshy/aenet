@@ -33,14 +33,20 @@
             </Setter>
         </Style>
 
+        <Style x:Key="RowBtn" TargetType="Button" BasedOn="{StaticResource IconBtn}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+
         <Style TargetType="ListBoxItem">
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Margin" Value="0,0,0,10" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="card" Background="{StaticResource Card}"
                                 BorderBrush="{StaticResource Stroke}" BorderThickness="1.5"
-                                CornerRadius="12" Padding="14,12">
+                                CornerRadius="12" Padding="14">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -56,6 +62,7 @@
         </Style>
     </Window.Resources>
 
+    <Grid>
     <DockPanel Margin="16">
         <Grid DockPanel.Dock="Top" Height="48">
             <Grid.ColumnDefinitions>
@@ -65,11 +72,8 @@
             <TextBlock Text="ÆNET" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" ToolTip="Ping all" Click="PingAll_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE77F;" ToolTip="Paste links from clipboard" Click="Add_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE710;" ToolTip="New server by hand" Click="New_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE70F;" ToolTip="Edit selected" Click="Edit_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE896;" ToolTip="Add subscription" Click="Sub_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Delete selected" Click="Delete_Click" />
+                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Delete all" Click="DeleteAll_Click" />
+                <Button Style="{StaticResource IconBtn}" Content="&#xE712;" ToolTip="More" Click="More_Click" />
             </StackPanel>
         </Grid>
 
@@ -87,33 +91,47 @@
                        TextAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed" />
         </StackPanel>
 
-        <ListBox x:Name="Lb" MouseDoubleClick="Lb_DoubleClick" Margin="0,16,0,0" Background="Transparent" BorderThickness="0"
+        <ListBox x:Name="Lb" MouseDoubleClick="Lb_DoubleClick" Margin="0,16,0,0" Padding="0,0,0,88" Background="Transparent" BorderThickness="0"
                  HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ContextMenu>
                 <ContextMenu Background="#0B0B0B" Foreground="White">
                     <MenuItem Header="Edit" Click="Edit_Click" />
                     <MenuItem Header="Ping" Click="PingOne_Click" />
-                    <MenuItem Header="Pin certificate" Click="Pin_Click" />
-                    <MenuItem Header="Trust any certificate (insecure)" Click="Insecure_Click" />
+                    <MenuItem Header="Share (link / QR)" Click="Share_Click" />
+                    <MenuItem Header="Pin certificate now" Click="Pin_Click" />
                     <MenuItem Header="Delete" Click="Delete_Click" />
                 </ContextMenu>
             </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
+                                       FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                            <Button Style="{StaticResource RowBtn}" Content="&#xE945;" ToolTip="Ping" Click="RowPing_Click" />
+                            <Button Style="{StaticResource RowBtn}" Content="&#xE72D;" ToolTip="Share" Click="RowShare_Click" />
+                            <Button Style="{StaticResource RowBtn}" Content="&#xE70F;" ToolTip="Edit" Click="RowEdit_Click" />
+                            <Button Style="{StaticResource RowBtn}" Content="&#xE74D;" ToolTip="Delete" Click="RowDelete_Click" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
-                                   FontSize="14" VerticalAlignment="Center" Margin="12,0,0,0" />
-                    </Grid>
+                    </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
     </DockPanel>
+    <Border x:Name="Fab" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Height="56" CornerRadius="28"
+            Background="White" Cursor="Hand" Padding="18,0,22,0" MouseLeftButtonUp="Fab_Up">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="Black" VerticalAlignment="Center" />
+            <TextBlock Text="Add" Foreground="Black" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+    </Border>
+    </Grid>
 </Window>

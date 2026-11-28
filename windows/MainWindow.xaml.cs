@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -28,6 +29,11 @@ public partial class MainWindow : Window
         Lb.SelectedIndex = rows.Count > 0 ? Math.Min(Store.LoadSelected(), rows.Count - 1) : -1;
 
         guard.Changed += (st, d, e) => Dispatcher.Invoke(() => Apply(st, d, e));
+        guard.Pinned += sv => Dispatcher.Invoke(() =>
+        {
+            foreach (var r in rows.Where(x => ReferenceEquals(x.S, sv)).ToList()) r.Refresh();
+            Save();
+        });
         SourceInitialized += (_, _) =>
         {
             int v = 1; // dark title bar on Windows 10 and 11
@@ -79,23 +85,54 @@ public partial class MainWindow : Window
         ErrText.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void Add_Click(object s, RoutedEventArgs e)
+    // ---------------------------------------------------------------- add / import
+    async void Paste()
     {
         string t = "";
         try { t = Clipboard.GetText(); } catch { }
+        if (string.IsNullOrWhiteSpace(t)) { ShowInfo("Clipboard is empty", true); return; }
+        await ImportAsync(t);
+    }
+
+    /// a single http(s) link is a subscription, anything else is parsed as server links
+    async Task ImportAsync(string text)
+    {
+        var t = (text ?? "").Trim();
+        if ((t.StartsWith("http://") || t.StartsWith("https://")) && t.IndexOfAny(new[] { ' ', '\n', '\r', '\t' }) < 0)
+        {
+            await SubscribeAsync(t);
+            return;
+        }
         var (ok, bad) = LinkParser.ParseAll(t);
         if (ok.Count == 0)
         {
-            ShowInfo(bad.Count > 0 ? bad[0] : "Copy a vless / vmess / trojan / ss link first then press +", true);
+            ShowInfo(bad.Count > 0 ? bad[0] : "Copy a vless / vmess / trojan / ss link first then press Add", true);
             return;
         }
         ShowInfo($"Added {AddServers(ok)} server(s)");
     }
 
-    async void Sub_Click(object s, RoutedEventArgs e)
+    async void TypeLink()
     {
-        var url = InputBox.Ask(this, "Subscription link");
-        if (string.IsNullOrWhiteSpace(url)) return;
+        var t = InputBox.Ask(this, "Link (vless:// vmess:// trojan:// ss:// or a subscription)");
+        if (!string.IsNullOrWhiteSpace(t)) await ImportAsync(t);
+    }
+
+    async void ImportFile()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "All files|*.*" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var text = System.IO.File.ReadAllText(dlg.FileName);
+            if (text.Length > 1_000_000) text = text.Substring(0, 1_000_000);
+            await ImportAsync(text);
+        }
+        catch (Exception ex) { ShowInfo(ex.Message, true); }
+    }
+
+    async Task<bool> SubscribeAsync(string url)
+    {
         try
         {
             if (!url.StartsWith("http://") && !url.StartsWith("https://")) throw new FormatException("not an http link");
@@ -105,33 +142,126 @@ public partial class MainWindow : Window
             if (body.Length > 2_000_000) throw new FormatException("subscription too large");
             var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(body));
             if (ok.Count == 0) throw new FormatException("no servers in this subscription");
+            var old = rows.Where(r => r.S.Sub == url).Select(r => r.S).ToList();
             foreach (var r in rows.Where(r => r.S.Sub == url).ToList()) rows.Remove(r);
-            foreach (var sv in ok) sv.Sub = url;
+            foreach (var sv in ok)
+            {
+                sv.Sub = url;
+                var o = old.FirstOrDefault(x => x.SameAs(sv));      // keep the pins and fragment choice of servers that stay
+                if (o != null)
+                {
+                    if (sv.Pin.Length == 0) sv.Pin = o.Pin;
+                    sv.Fragment |= o.Fragment;
+                }
+            }
             AddServers(ok);
             ShowInfo($"Subscription: {ok.Count} server(s)");
+            return true;
         }
-        catch (Exception ex) { ShowInfo(ex.Message, true); }
+        catch (Exception ex) { ShowInfo(ex.Message, true); return false; }
+    }
+
+    async void Sub_Click(object s, RoutedEventArgs e)
+    {
+        var url = InputBox.Ask(this, "Subscription link");
+        if (!string.IsNullOrWhiteSpace(url)) await SubscribeAsync(url);
+    }
+
+    async void UpdateSubs_Click(object s, RoutedEventArgs e)
+    {
+        var urls = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().ToList();
+        if (urls.Count == 0) { ShowInfo("No subscriptions yet"); return; }
+        ShowInfo("Updating...");
+        int ok = 0;
+        foreach (var u in urls) if (await SubscribeAsync(u)) ok++;
+        if (ok == urls.Count) ShowInfo($"Updated {ok} subscription(s)");
+    }
+
+    // ---------------------------------------------------------------- menus
+    void ShowMenu(FrameworkElement anchor, PlacementMode mode, params (string Text, Action Do)[] items)
+    {
+        var m = new ContextMenu { Background = B("#0B0B0B"), Foreground = Brushes.White, BorderBrush = B("#262626"), PlacementTarget = anchor, Placement = mode };
+        foreach (var it in items)
+        {
+            var act = it.Do;
+            var mi = new MenuItem { Header = it.Text, Foreground = Brushes.White };
+            mi.Click += (_, __) => act();
+            m.Items.Add(mi);
+        }
+        m.IsOpen = true;
+    }
+
+    void Fab_Up(object s, MouseButtonEventArgs e) => ShowMenu(Fab, PlacementMode.Top,
+        ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile), ("New empty server", () => New_Click(null, null)));
+
+    void More_Click(object s, RoutedEventArgs e) => ShowMenu((FrameworkElement)s, PlacementMode.Bottom,
+        ("Add subscription", () => Sub_Click(null, null)), ("Update subscriptions", () => UpdateSubs_Click(null, null)),
+        ("Core log", ShowLog), ("About", ShowAbout));
+
+    void ShowLog()
+    {
+        string text;
+        try
+        {
+            using var fs = new FileStream(Engine.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var sr = new StreamReader(fs);
+            text = sr.ReadToEnd();
+        }
+        catch { text = ""; }
+        if (text.Length > 40_000) text = text.Substring(text.Length - 40_000);
+        Dlg.Text(this, "Core log", text.Length == 0 ? "(empty. The log exists while the tunnel runs)" : text);
+    }
+
+    void ShowAbout()
+    {
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        MessageBox.Show(this, $"ÆNET {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.", "About", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // ---------------------------------------------------------------- delete
+    void DeleteRow(Row r)
+    {
+        if (MessageBox.Show(this, $"Delete \"{r.S.Name}\"?", "Delete", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        int i = rows.IndexOf(r);
+        rows.Remove(r);
+        Save();
+        Lb.SelectedIndex = rows.Count == 0 ? -1 : Math.Min(Math.Max(i, 0), rows.Count - 1);
     }
 
     void Delete_Click(object s, RoutedEventArgs e)
     {
-        if (Lb.SelectedItem is not Row r) return;
-        int i = Lb.SelectedIndex;
-        rows.Remove(r);
-        Save();
-        Lb.SelectedIndex = rows.Count == 0 ? -1 : Math.Min(i, rows.Count - 1);
+        if (Lb.SelectedItem is Row r) DeleteRow(r);
     }
+
+    void DeleteAll_Click(object s, RoutedEventArgs e)
+    {
+        if (rows.Count == 0) return;
+        if (MessageBox.Show(this, "Delete all servers?", "Delete all", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        rows.Clear();
+        Save();
+        Lb.SelectedIndex = -1;
+    }
+
+    void RowDelete_Click(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Row r) DeleteRow(r); }
+    void RowEdit_Click(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Row r) Edit(r); }
+    async void RowPing_Click(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Row r) await PingRow(r); }
+    void RowShare_Click(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Row r) Dlg.Share(this, r.S); }
+    void Share_Click(object s, RoutedEventArgs e) { if (Lb.SelectedItem is Row r) Dlg.Share(this, r.S); }
 
     void Item_Right(object s, MouseButtonEventArgs e)
     {
         if (s is ListBoxItem it) it.IsSelected = true;
     }
 
-    static async Task PingRow(Row r)
+    /// real delay through a private xray (also pins the certificate when needed), plain TCP when xray.exe is missing
+    async Task PingRow(Row r)
     {
-        r.Ping = "…";
-        var ms = await Engine.TcpPingAsync(r.S.Address, r.S.Port);
-        r.Ping = ms < 0 ? "failed" : $"{ms} ms";
+        r.Ping = "...";
+        int ms = await Engine.RealDelayAsync(r.S);
+        if (ms == -2) ms = await Engine.TcpPingAsync(r.S.Address, r.S.Port);
+        r.Ping = ms < 0 ? "fail" : $"{ms} ms";
+        r.Refresh();
+        Save();
     }
 
     async void PingAll_Click(object s, RoutedEventArgs e) =>
@@ -142,16 +272,20 @@ public partial class MainWindow : Window
         if (Lb.SelectedItem is Row r) await PingRow(r);
     }
 
-    void Edit_Click(object s, RoutedEventArgs e)
+    void Edit(Row r)
     {
-        if (Lb.SelectedItem is not Row r) return;
-        int i = Lb.SelectedIndex;
+        int i = rows.IndexOf(r);
         var edited = ServerEditor.Show(this, r.S);
         if (edited == null) return;
         rows[i] = new Row(edited);
         Lb.SelectedIndex = i;
         Save();
         ShowInfo("Saved. Reconnect to apply");
+    }
+
+    void Edit_Click(object s, RoutedEventArgs e)
+    {
+        if (Lb.SelectedItem is Row r) Edit(r);
     }
 
     void New_Click(object s, RoutedEventArgs e)
@@ -161,23 +295,20 @@ public partial class MainWindow : Window
         ShowInfo(AddServers(new[] { n }) > 0 ? "Server added" : "This server already exists");
     }
 
-    void Lb_DoubleClick(object s, MouseButtonEventArgs e)
+    static bool InButton(object o)
     {
-        if (Lb.SelectedItem != null) Edit_Click(s, e);
+        var d = o as DependencyObject;
+        while (d != null)
+        {
+            if (d is ButtonBase) return true;
+            d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        }
+        return false;
     }
 
-    void Insecure_Click(object s, RoutedEventArgs e)
+    void Lb_DoubleClick(object s, MouseButtonEventArgs e)
     {
-        if (Lb.SelectedItem is not Row r) return;
-        if (!r.S.AllowInsecure)
-        {
-            var warn = "This server will be trusted WITHOUT checking its certificate. Anyone on your network path could read or change your traffic.\n\nOnly works with old Xray (25.x). Turn it on";
-            if (MessageBox.Show(this, warn + "?", "Trust any certificate", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        }
-        r.S.AllowInsecure = !r.S.AllowInsecure;
-        r.Refresh();
-        Save();
-        ShowInfo(r.S.AllowInsecure ? "Insecure mode ON for this server. Reconnect to apply" : "Insecure mode OFF. Reconnect to apply");
+        if (Lb.SelectedItem != null && !InButton(e.OriginalSource)) Edit_Click(s, e);
     }
 
     async void Pin_Click(object s, RoutedEventArgs e)
@@ -187,9 +318,10 @@ public partial class MainWindow : Window
         {
             var c = await CertFetcher.FetchAsync(r.S.Address, r.S.Port, r.S.Sni.Length > 0 ? r.S.Sni : r.S.Address);
             var msg = $"Subject: {c.Subject}\nIssuer: {c.Issuer}\nValid until: {c.NotAfter:yyyy-MM-dd}\n\n" +
-                      "Pinning trusts THIS certificate only, even if expired. Do it only on a network you trust.\n\nPin it";
+                      "Pinning trusts THIS certificate only, even if expired. The app already does this by itself when the normal check fails. Use this to force it on a network you trust.\n\nPin it";
             if (MessageBox.Show(this, msg + "?", "Pin certificate", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             r.S.Pin = c.Hash;
+            r.Refresh();
             Save();
             ShowInfo("Certificate pinned. Reconnect to apply");
         }

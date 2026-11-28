@@ -13,6 +13,8 @@ class ServerAdapter(
     private val selectedId: () -> String?,
     private val pings: Map<String, Long>,
     private val onSelect: (Server) -> Unit,
+    private val onPing: (Server) -> Unit,
+    private val onShare: (Server) -> Unit,
     private val onEdit: (Server) -> Unit,
     private val onDelete: (Server) -> Unit
 ) : RecyclerView.Adapter<ServerAdapter.VH>() {
@@ -22,6 +24,8 @@ class ServerAdapter(
         val name: TextView = v.findViewById(R.id.tvName)
         val info: TextView = v.findViewById(R.id.tvInfo)
         val ping: TextView = v.findViewById(R.id.tvPing)
+        val pingBtn: ImageButton = v.findViewById(R.id.btnRowPing)
+        val share: ImageButton = v.findViewById(R.id.btnShare)
         val edit: ImageButton = v.findViewById(R.id.btnEdit)
         val del: ImageButton = v.findViewById(R.id.btnDel)
     }
@@ -46,6 +50,8 @@ class ServerAdapter(
         }
         h.card.setBackgroundResource(if (s.id == selectedId()) R.drawable.bg_card_selected else R.drawable.bg_card)
         h.card.setOnClickListener { onSelect(s) }
+        h.pingBtn.setOnClickListener { onPing(s) }
+        h.share.setOnClickListener { onShare(s) }
         h.edit.setOnClickListener { onEdit(s) }
         h.del.setOnClickListener { onDelete(s) }
     }

@@ -33,8 +33,10 @@ public class Server
     public string Sid { get; set; } = "";
     public string Spx { get; set; } = "";
     public bool Fragment { get; set; }
-    /// skip certificate verification. Only works on old Xray (25.x). New Xray removed it
-    public bool AllowInsecure { get; set; }
+    /// pin the certificate the server really presents when the normal check fails (fake SNI, expired, unknown issuer). On by default
+    public bool AutoPin { get; set; } = true;
+    /// old setting, no longer used (new Xray removed allowInsecure): never read from or written to the file
+    [JsonIgnore] public bool AllowInsecure { get; set; }
     public string Sub { get; set; } = "";
 
     public Server Copy() => (Server)MemberwiseClone();

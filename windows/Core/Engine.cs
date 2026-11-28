@@ -191,6 +191,103 @@ public static class Engine
         catch { return -1; }
     }
 
+    public static bool IsCertProblem(string why) =>
+        why != null && (why.IndexOf("certificate", StringComparison.OrdinalIgnoreCase) >= 0 || why.IndexOf("x509", StringComparison.OrdinalIgnoreCase) >= 0);
+
+    /// Paste-and-go: when the normal certificate check would refuse the server (fake SNI, expired, unknown issuer)
+    /// pin the certificate it really presents. force = the tunnel just failed on the certificate, so re-pin a renewed one.
+    /// true = the server changed and must be saved. Never throws.
+    public static async Task<bool> EnsurePinAsync(Server s, bool force)
+    {
+        if (s.Security != "tls" || !s.AutoPin || s.Vcn.Length > 0) return false;
+        if (!force && s.Pin.Length > 0) return false;
+        try
+        {
+            var ip = await Task.Run(() => Resolve(s.Address));
+            var info = await CertFetcher.FetchAsync(ip ?? s.Address, s.Port, s.Sni.Length > 0 ? s.Sni : s.Address);
+            var known = ConfigBuilder.NormalizePin(s.Pin).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            if ((force || info.Bad) && !known.Contains(info.Hash))
+            {
+                s.Pin = info.Hash;
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);
+
+    static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int p = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return p;
+    }
+
+    /// real delay through the proxy: a private xray on free ports, one 204 request through it, then it is stopped.
+    /// -1 = no answer, -2 = xray.exe is missing (caller falls back to a plain TCP test)
+    public static async Task<int> RealDelayAsync(Server src)
+    {
+        string exe;
+        try { exe = ExePath(); } catch { return -2; }
+        await Slots.WaitAsync();
+        Process p = null;
+        var cfg = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aenet-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            await EnsurePinAsync(src, false);
+            var ip = await Task.Run(() => Resolve(src.Address));
+            int socks = FreePort(), http = FreePort();
+            while (http == socks) http = FreePort();
+            File.WriteAllText(cfg, ConfigBuilder.Full(src, ip, socks, http, "", "none"));
+            p = Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = $"run -c \"{cfg}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(exe)
+            });
+            ChildJob.Assign(p);
+            var up = false;
+            for (int i = 0; i < 40 && !p.HasExited; i++)
+            {
+                try
+                {
+                    using var t = new TcpClient();
+                    var c = t.ConnectAsync("127.0.0.1", http);
+                    if (await Task.WhenAny(c, Task.Delay(200)) == c && t.Connected) { up = true; break; }
+                }
+                catch { }
+                await Task.Delay(100);
+            }
+            if (!up) return -1;
+            foreach (var url in new[] { "http://cp.cloudflare.com/generate_204", "http://www.gstatic.com/generate_204" })
+            {
+                try
+                {
+                    using var h = new HttpClientHandler { Proxy = new WebProxy($"http://127.0.0.1:{http}"), UseProxy = true };
+                    using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(8) };
+                    var sw = Stopwatch.StartNew();
+                    using var r = await c.GetAsync(url);
+                    if ((int)r.StatusCode == 204) return (int)sw.ElapsedMilliseconds;
+                }
+                catch { }
+            }
+            return -1;
+        }
+        catch { return -1; }
+        finally
+        {
+            try { if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(1500); } } catch { }
+            try { File.Delete(cfg); } catch { }
+            Slots.Release();
+        }
+    }
+
     /// explain WHY it fails instead of just saying it failed
     public static async Task<string> DiagnoseAsync(Server s)
     {
@@ -206,7 +303,7 @@ public static class Engine
             {
                 var c = await CertFetcher.FetchAsync(s.Address, s.Port, s.Sni.Length > 0 ? s.Sni : s.Address);
                 if (c.NotAfter < DateTime.Now)
-                    return $"server certificate expired on {c.NotAfter:yyyy-MM-dd}. Ask your provider or use Pin certificate";
+                    return $"server certificate expired on {c.NotAfter:yyyy-MM-dd}. Ask your provider or tick Pin the server certificate in Edit";
             }
             catch { }
         }
@@ -221,8 +318,8 @@ public static class Engine
                       ?? tail.LastOrDefault(l => l.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0);
             if (bad != null)
             {
-                if (bad.Contains("certificate has expired")) return "server certificate is expired. Use Pin certificate";
-                if (bad.Contains("x509")) return "server certificate problem. Try Pin certificate";
+                if (bad.Contains("certificate has expired")) return "server certificate is expired. Tick Pin the server certificate in Edit";
+                if (bad.Contains("x509")) return "server certificate problem. Tick Pin the server certificate in Edit";
                 if (bad.Contains("closed pipe") || bad.Contains("EOF") || bad.Contains("reset"))
                     return "server closed the connection (wrong TLS settings or account problem)";
                 bad = bad.Trim();
@@ -238,6 +335,10 @@ public class CertInfo
 {
     public string Hash, Subject, Issuer;
     public DateTime NotAfter;
+    public bool Trusted = true, NameMatches = true;
+    public bool Expired => NotAfter < DateTime.Now;
+    /// the normal check would refuse this certificate (unknown issuer, wrong name for the SNI, expired)
+    public bool Bad => !Trusted || !NameMatches || Expired;
     public CertInfo(string h, string s, string i, DateTime n) { Hash = h; Subject = s; Issuer = i; NotAfter = n; }
 }
 
@@ -246,13 +347,22 @@ public static class CertFetcher
     public static async Task<CertInfo> FetchAsync(string host, int port, string sni)
     {
         using var c = new TcpClient();
-        await c.ConnectAsync(host, port);
-        using var ssl = new SslStream(c.GetStream(), false, (a, b, ch, e) => true);
-        await ssl.AuthenticateAsClientAsync(sni);
+        var conn = c.ConnectAsync(host, port);
+        if (await Task.WhenAny(conn, Task.Delay(5000)) != conn) throw new TimeoutException("server did not answer");
+        await conn;
+        var errors = SslPolicyErrors.None;
+        using var ssl = new SslStream(c.GetStream(), false, (a, b, ch, e) => { errors = e; return true; });
+        var auth = ssl.AuthenticateAsClientAsync(sni);
+        if (await Task.WhenAny(auth, Task.Delay(5000)) != auth) throw new TimeoutException("TLS handshake timed out");
+        await auth;
         var cert = new X509Certificate2(ssl.RemoteCertificate);
         using var sha = SHA256.Create();
         var hash = BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "").ToLowerInvariant();
-        return new CertInfo(hash, cert.Subject, cert.Issuer, cert.NotAfter);
+        return new CertInfo(hash, cert.Subject, cert.Issuer, cert.NotAfter)
+        {
+            Trusted = (errors & (SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNotAvailable)) == 0,
+            NameMatches = (errors & SslPolicyErrors.RemoteCertificateNameMismatch) == 0
+        };
     }
 }
 
@@ -260,6 +370,7 @@ public static class CertFetcher
 public sealed class Guard
 {
     public event Action<string, string, string> Changed; // state, detail, error
+    public event Action<Server> Pinned;                  // a certificate was pinned: the server must be saved
     readonly object gate = new object();
     CancellationTokenSource cts;
 
@@ -311,6 +422,8 @@ public sealed class Guard
                 var s = list[idx];
                 Changed?.Invoke("Connecting", level > 0 ? $"{s.Name} (compat TLS {level})" : s.Name, note);
                 note = "";
+                if (await Engine.EnsurePinAsync(s, false)) Pinned?.Invoke(s);
+                if (ct.IsCancellationRequested) return;
                 if (!Launch(s, level, ct)) return;
                 await Task.Delay(2000, ct);
                 while (!ct.IsCancellationRequested)
@@ -328,6 +441,12 @@ public sealed class Guard
                         continue;
                     }
                     var why = await Engine.DiagnoseAsync(s);
+                    if (Engine.IsCertProblem(why) && await Engine.EnsurePinAsync(s, true))
+                    {
+                        Pinned?.Invoke(s);
+                        note = "server certificate changed, pinned the new one";
+                        break;
+                    }
                     if (why == Engine.Generic) Engine.Verbose = true; // next restart logs more detail
                     if (!connected && s.Security == "tls" && level < 2)
                     {

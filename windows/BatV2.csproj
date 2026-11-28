@@ -16,6 +16,7 @@
   <ItemGroup>
     <Reference Include="System.Net.Http" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="QRCoder" Version="1.4.3" />
     <Resource Include="icon.ico" />
   </ItemGroup>
 </Project>

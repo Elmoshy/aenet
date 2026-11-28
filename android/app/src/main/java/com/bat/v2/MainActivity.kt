@@ -6,9 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
@@ -25,10 +28,13 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Diagnose
+import com.bat.v2.core.LinkBuilder
 import com.bat.v2.core.LinkParser
 import com.bat.v2.core.Server
 import com.bat.v2.core.Subs
 import com.bat.v2.core.Subscription
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dev.dev7.lib.v2ray.utils.V2rayConstants
@@ -81,6 +87,8 @@ class MainActivity : AppCompatActivity() {
         servers.addAll(store.load())
         adapter = ServerAdapter(servers, { store.selectedId }, Guard.pings,
             onSelect = { store.selectedId = it.id; adapter.notifyDataSetChanged(); render() },
+            onPing = { pingOne(it) },
+            onShare = { shareServer(it) },
             onEdit = { openEdit(it.id) },
             onDelete = { confirmDelete(it) })
         findViewById<RecyclerView>(R.id.rv).apply {
@@ -207,24 +215,77 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- ping
     private fun pingAll() {
         showError(null)
-        servers.toList().forEach { s ->
-            Guard.pings[s.id] = -2L
-            pool.execute {
-                val err: String? = try {
-                    val r = Engine.prepare(store, s)
-                    Guard.pings[s.id] = if (r.error == null) r.delay else -1L
-                    r.error
-                } catch (e: Exception) { Guard.pings[s.id] = -1L; e.message ?: e.toString() }
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
-                    val i = servers.indexOfFirst { it.id == s.id }
-                    if (i >= 0) adapter.notifyItemChanged(i)
-                    render()
-                    if (err != null && s.id == selected()?.id) showError(err)
-                }
+        servers.toList().forEach { pingOne(it) }
+    }
+
+    private fun pingOne(s: Server) {
+        showError(null)
+        Guard.pings[s.id] = -2L
+        val i0 = servers.indexOfFirst { it.id == s.id }
+        if (i0 >= 0) adapter.notifyItemChanged(i0)
+        pool.execute {
+            var changed = false
+            val err: String? = try {
+                val r = Engine.prepare(store, s)
+                changed = r.server != s          // the certificate got pinned on the way
+                Guard.pings[s.id] = if (r.error == null) r.delay else -1L
+                r.error
+            } catch (e: Exception) { Guard.pings[s.id] = -1L; e.message ?: e.toString() }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (changed) reload()
+                val i = servers.indexOfFirst { it.id == s.id }
+                if (i >= 0) adapter.notifyItemChanged(i)
+                render()
+                if (err != null && s.id == selected()?.id) showError(err)
             }
         }
-        adapter.notifyDataSetChanged()
+    }
+
+    // ---------------------------------------------------------------- share
+    private fun shareServer(s: Server) {
+        val link = try { LinkBuilder.build(s) } catch (e: Exception) { toast(e.message ?: "cannot build the link"); return }
+        val dp = resources.displayMetrics.density
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((24 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt(), 0)
+        }
+        val side = (260 * dp).toInt()
+        val pad = (8 * dp).toInt()
+        try {
+            val bmp = BarcodeEncoder().encodeBitmap(link, BarcodeFormat.QR_CODE, side, side)
+            box.addView(ImageView(this).apply {
+                setImageBitmap(bmp); setBackgroundColor(Color.WHITE); setPadding(pad, pad, pad, pad)
+            }, LinearLayout.LayoutParams(side + 2 * pad, side + 2 * pad))
+        } catch (e: Exception) {
+            box.addView(TextView(this).apply {
+                text = "The link is too long for a QR code. Copy it instead."
+                setTextColor(getColor(R.color.grey))
+            })
+        }
+        box.addView(TextView(this).apply {
+            text = link; typeface = Typeface.MONOSPACE; textSize = 11f
+            setTextColor(getColor(R.color.white)); maxLines = 4; ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, (12 * dp).toInt(), 0, 0)
+        })
+        box.addView(TextView(this).apply {
+            text = "Anyone who has this link or QR can use the server."
+            textSize = 12f; setTextColor(getColor(R.color.grey))
+            setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+        })
+        AlertDialog.Builder(this).setTitle(s.name).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Copy link") { _, _ ->
+                val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("server", link))
+                toast("Link copied")
+            }
+            .setNeutralButton("Send") { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link)
+                }, "Send server"))
+            }
+            .setNegativeButton("Close", null).show()
     }
 
     // ---------------------------------------------------------------- more menu

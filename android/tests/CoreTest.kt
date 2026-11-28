@@ -142,6 +142,19 @@ fun main() {
     check("cert info: wrong name is bad", CertFetcher.Info("a", "s", "i", "d", "p", "c", true, false, false).bad)
     check("cert info: unknown issuer is bad", CertFetcher.Info("a", "s", "i", "d", "p", "c", false, true, false).bad)
 
+    // ---- share links round trip (LinkBuilder -> LinkParser)
+    fun same(a: Server, b: Server) = a.protocol == b.protocol && a.address == b.address && a.port == b.port && a.secret == b.secret &&
+        a.network == b.network && a.security == b.security && a.sni == b.sni && a.host == b.host && a.path == b.path &&
+        a.flow == b.flow && a.pbk == b.pbk && a.sid == b.sid && a.pin == b.pin && a.fragment == b.fragment && a.name == b.name
+    for (sv in listOf(t, v, vw, v6, s1, s2, t.copy(fragment = true, pin = "ab".repeat(32), name = "Go Fast é"))) {
+        check("share round trip ${sv.protocol}/${sv.security}/${sv.name}", same(sv, LinkParser.parseOne(LinkBuilder.build(sv))))
+    }
+    val vmBack = LinkParser.parseOne(LinkBuilder.build(vm))
+    check("share round trip vmess", vmBack.address == vm.address && vmBack.port == 443 && vmBack.secret == vm.secret &&
+        vmBack.network == "ws" && vmBack.security == "tls" && vmBack.path == vm.path && vmBack.name == vm.name)
+    val grpc = LinkParser.parseOne("vless://u@h.com:443?security=tls&type=grpc&serviceName=svc&mode=multi#g")
+    check("share round trip grpc service name", LinkParser.parseOne(LinkBuilder.build(grpc)).path == "svc")
+
     println(if (failures == 0) "ALL OK" else "$failures FAILED")
     if (failures != 0) System.exit(1)
 }
