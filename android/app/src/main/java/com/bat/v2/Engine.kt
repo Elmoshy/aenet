@@ -100,7 +100,7 @@ object Engine {
     /** Full JSON for this server, validated by the core. Throws with the core's own message. Call off the main thread. */
     fun buildConfig(s: Server): String {
         val cfg = ConfigFactory.full(s, template(), isLegacyCore(), resolveIp(s.address),
-            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning")
+            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
         Libv2ray.testConfig(cfg)
         return cfg
     }

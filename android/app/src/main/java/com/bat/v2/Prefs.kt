@@ -33,4 +33,25 @@ object Prefs {
     var bypass: Set<String>
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()
         set(v) { sp().edit().putStringSet("bypass", HashSet(v)).apply() }
+
+    /** never give up: keep restarting and switching servers (one try a minute) instead of stopping after a few failures */
+    var keepAlive: Boolean
+        get() = sp().getBoolean("keepAlive", true)
+        set(v) { sp().edit().putBoolean("keepAlive", v).apply() }
+
+    /** reconnect to the last server after the phone restarts */
+    var startOnBoot: Boolean
+        get() = sp().getBoolean("startOnBoot", false)
+        set(v) { sp().edit().putBoolean("startOnBoot", v).apply() }
+
+    /** DNS the tunnel uses (travels through the proxy). Secondary may be empty */
+    var dnsPrimary: String
+        get() = sp().getString("dnsPrimary", "1.1.1.1") ?: "1.1.1.1"
+        set(v) { sp().edit().putString("dnsPrimary", v.trim()).apply() }
+
+    var dnsSecondary: String
+        get() = sp().getString("dnsSecondary", "") ?: ""
+        set(v) { sp().edit().putString("dnsSecondary", v.trim()).apply() }
+
+    fun dnsServers(): List<String> = listOf(dnsPrimary, dnsSecondary).map { it.trim() }.filter { it.isNotEmpty() }
 }

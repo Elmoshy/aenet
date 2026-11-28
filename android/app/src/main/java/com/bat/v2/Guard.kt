@@ -51,6 +51,7 @@ object Guard {
     private var fastFail = false
     private var seenNet: Network? = null
     private val recoveries = ArrayList<Long>()
+    private var keepAlivePending = false
 
     fun install(a: Application) {
         app = a
@@ -145,7 +146,20 @@ object Guard {
         if (!Prefs.autoReconnect) { AppLog.add("tunnel looks dead, auto reconnect is off"); return }
         val now = System.currentTimeMillis()
         recoveries.removeAll { now - it > 10 * 60_000 }
-        if (recoveries.size >= 4) { AppLog.add("too many recoveries in 10 minutes, waiting"); return }
+        if (recoveries.size >= 4) {
+            if (!Prefs.keepAlive) { AppLog.add("too many recoveries in 10 minutes, waiting"); return }
+            // keep alive: never give up, but at most one try a minute
+            val wait = 60_000 - (now - recoveries.last())
+            if (wait > 0) {
+                if (!keepAlivePending) {
+                    keepAlivePending = true
+                    AppLog.add("keep alive: next try in ${wait / 1000}s")
+                    main.postDelayed({ keepAlivePending = false; if (!userStopped && health != 1) recover(reason) }, wait)
+                }
+                return
+            }
+            recoveries.removeAt(0)
+        }
         recoveries.add(now)
         recovering = true
         fastFail = false

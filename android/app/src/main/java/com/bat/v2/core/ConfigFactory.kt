@@ -21,7 +21,7 @@ object ConfigFactory {
     @Suppress("UNCHECKED_CAST")
     fun full(
         s: Server, template: String?, legacyCore: Boolean, ip: String? = null,
-        logPath: String? = null, logLevel: String = "warning"
+        logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList()
     ): String {
         val root = (try { Json.parse(template ?: "") as? Map<String, Any?> } catch (e: Exception) { null }
             ?: Json.parse(FALLBACK_TEMPLATE) as Map<String, Any?>).toMutableMap()
@@ -37,6 +37,25 @@ object ConfigFactory {
         if (logPath != null) {
             // the core writes its own log here so the app can show it
             root["log"] = linkedMapOf("loglevel" to logLevel, "error" to logPath, "access" to "none")
+        }
+        if (dnsServers.isNotEmpty()) {
+            val dns = ((root["dns"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+            dns["servers"] = dnsServers
+            root["dns"] = dns
+            // DNS has to travel through the tunnel too: send these addresses to the proxy outbound
+            val routing = (root["routing"] as? Map<String, Any?>)?.toMutableMap()
+            val rules = routing?.get("rules") as? List<Any?>
+            if (routing != null && rules != null) {
+                routing["rules"] = rules.map { r ->
+                    val m = r as? Map<String, Any?>
+                    if (m != null && m["port"] == "53" && m["outboundTag"] == "proxy" && m["ip"] is List<*>) {
+                        val nm = m.toMutableMap()
+                        nm["ip"] = dnsServers
+                        nm
+                    } else r
+                }
+                root["routing"] = routing
+            }
         }
         return Json.write(root)
     }

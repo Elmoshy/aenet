@@ -155,6 +155,14 @@ fun main() {
     val grpc = LinkParser.parseOne("vless://u@h.com:443?security=tls&type=grpc&serviceName=svc&mode=multi#g")
     check("share round trip grpc service name", LinkParser.parseOne(LinkBuilder.build(grpc)).path == "svc")
 
+    // ---- DNS override
+    val dnsCfg = Json.parse(ConfigFactory.full(t, null, false, null, null, "warning", listOf("8.8.8.8", "9.9.9.9"))) as Map<String, Any?>
+    check("dns servers replaced", ((dnsCfg["dns"] as Map<String, Any?>)["servers"] as List<*>) == listOf("8.8.8.8", "9.9.9.9"))
+    val dnsRule = (((dnsCfg["routing"] as Map<String, Any?>)["rules"]) as List<Map<String, Any?>>).first { it["port"] == "53" }
+    check("dns rule follows the chosen servers", dnsRule["ip"] == listOf("8.8.8.8", "9.9.9.9") && dnsRule["outboundTag"] == "proxy")
+    val noDns = Json.parse(ConfigFactory.full(t, null, false)) as Map<String, Any?>
+    check("no dns override keeps the template", ((noDns["dns"] as Map<String, Any?>)["servers"] as List<*>) == listOf("1.1.1.1"))
+
     println(if (failures == 0) "ALL OK" else "$failures FAILED")
     if (failures != 0) System.exit(1)
 }
