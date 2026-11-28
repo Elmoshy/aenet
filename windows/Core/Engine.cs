@@ -17,32 +17,98 @@ public static class SystemProxy
     static extern bool InternetSetOption(IntPtr h, int opt, IntPtr buf, int len);
 
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    const string BackupKey = @"Software\ÆNET\ProxyBackup";
+    const string ProxyAddress = "127.0.0.1:10809";
+    static readonly string[] Values = { "ProxyServer", "ProxyEnable" };
+
+    static void Notify()
+    {
+        InternetSetOption(IntPtr.Zero, 39, IntPtr.Zero, 0);
+        InternetSetOption(IntPtr.Zero, 37, IntPtr.Zero, 0);
+    }
+
+    static void SaveOriginal()
+    {
+        using var current = Registry.CurrentUser.OpenSubKey(Key, false);
+        using (var existing = Registry.CurrentUser.OpenSubKey(BackupKey, false))
+        {
+            if (string.Equals(current?.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)
+                && existing?.GetValue("Saved", 0) is int saved && saved == 1) return;
+        }
+        // Clear any backup left behind after the user changed proxy settings outside the app.
+        Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+        using var backup = Registry.CurrentUser.CreateSubKey(BackupKey, true);
+        if (backup == null) return;
+        foreach (var name in Values)
+        {
+            var value = current?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            backup.SetValue("Has_" + name, value == null ? 0 : 1, RegistryValueKind.DWord);
+            if (value != null)
+            {
+                var kind = current.GetValueKind(name);
+                backup.SetValue("Kind_" + name, (int)kind, RegistryValueKind.DWord);
+                backup.SetValue(name, value, kind);
+            }
+        }
+        backup.SetValue("Saved", 1, RegistryValueKind.DWord);
+    }
+
+    static void RestoreOriginal()
+    {
+        using var current = Registry.CurrentUser.OpenSubKey(Key, true);
+        using var backup = Registry.CurrentUser.OpenSubKey(BackupKey, false);
+        if (current == null || backup == null || backup.GetValue("Saved", 0) is not int saved || saved != 1) return;
+        // Only restore if our proxy is still configured. Avoid overwriting changes made by the user or another app.
+        if (!string.Equals(current.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
+        if (current.GetValue("ProxyEnable", 0) is int enabled && enabled == 0)
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+            return; // the user disabled the proxy while ÆNET was running
+        }
+        foreach (var name in Values)
+        {
+            if (backup.GetValue("Has_" + name, 0) is not int has || has == 0)
+            {
+                current.DeleteValue(name, false);
+                continue;
+            }
+            var kind = (RegistryValueKind)(backup.GetValue("Kind_" + name, (int)RegistryValueKind.String) is int k ? k : (int)RegistryValueKind.String);
+            current.SetValue(name, backup.GetValue(name), kind);
+        }
+        Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+        Notify();
+    }
 
     public static void Set(bool on, int port)
     {
         try
         {
+            if (on) SaveOriginal();
+            if (!on) { RestoreOriginal(); return; }
             using var k = Registry.CurrentUser.OpenSubKey(Key, true);
             if (k == null) return;
-            if (on)
-            {
-                k.SetValue("ProxyServer", $"127.0.0.1:{port}");
-                k.SetValue("ProxyEnable", 1, RegistryValueKind.DWord);
-            }
-            else k.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
-            InternetSetOption(IntPtr.Zero, 39, IntPtr.Zero, 0); // settings changed
-            InternetSetOption(IntPtr.Zero, 37, IntPtr.Zero, 0); // refresh
+            k.SetValue("ProxyServer", $"127.0.0.1:{port}");
+            k.SetValue("ProxyEnable", 1, RegistryValueKind.DWord);
+            Notify();
         }
         catch { }
     }
 
-    /// after a crash the proxy can stay on pointing at nothing: turn it off at startup
+    /// Restore saved user settings after a crash. For old app versions that did not save a backup,
+    /// disable only the stale proxy that points at our local port.
     public static void ResetIfOurs()
     {
         try
         {
-            using var k = Registry.CurrentUser.OpenSubKey(Key, false);
-            if ((k?.GetValue("ProxyServer") as string) == $"127.0.0.1:{Engine.Http}") Set(false, Engine.Http);
+            using var current = Registry.CurrentUser.OpenSubKey(Key, true);
+            using var backup = Registry.CurrentUser.OpenSubKey(BackupKey, false);
+            if (!string.Equals(current?.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
+            if (backup?.GetValue("Saved", 0) is int saved && saved == 1) RestoreOriginal();
+            else
+            {
+                current.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
+                Notify();
+            }
         }
         catch { }
     }
@@ -163,7 +229,7 @@ public static class Engine
     /// real test through the tunnel: two urls, one answer is enough
     public static async Task<bool> HealthAsync()
     {
-        foreach (var url in new[] { "http://cp.cloudflare.com/generate_204", "http://www.gstatic.com/generate_204" })
+        foreach (var url in new[] { "https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204" })
         {
             try
             {
@@ -265,7 +331,7 @@ public static class Engine
                 await Task.Delay(100);
             }
             if (!up) return -1;
-            foreach (var url in new[] { "http://cp.cloudflare.com/generate_204", "http://www.gstatic.com/generate_204" })
+            foreach (var url in new[] { "https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204" })
             {
                 try
                 {

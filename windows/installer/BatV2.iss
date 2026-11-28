@@ -42,7 +42,6 @@ Filename: "{app}\BatV2.exe"; Description: "Launch {#AppName}"; Flags: nowait pos
 [UninstallRun]
 ; stop the app (Windows then kills xray with it) and make sure the system proxy is not left on
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM BatV2.exe"; Flags: runhidden; RunOnceId: "KillApp"
-Filename: "{sys}\reg.exe"; Parameters: "add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings"" /v ProxyEnable /t REG_DWORD /d 0 /f"; Flags: runhidden; RunOnceId: "ProxyOff"
 
 [Code]
 function InitializeSetup(): Boolean;

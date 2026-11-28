@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -138,9 +139,25 @@ public partial class MainWindow : Window
             if (!url.StartsWith("http://") && !url.StartsWith("https://")) throw new FormatException("not an http link");
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("BatV2/1.0");
-            var body = await http.GetStringAsync(url);
-            if (body.Length > 2_000_000) throw new FormatException("subscription too large");
-            var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(body));
+            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is long length && length > 2_000_000)
+                throw new FormatException("subscription too large");
+            using var stream = await response.Content.ReadAsStreamAsync();
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            var body = new System.Text.StringBuilder();
+            var buffer = new char[8192];
+            var total = 0;
+            while (true)
+            {
+                var read = await reader.ReadAsync(buffer, 0, buffer.Length);
+                if (read == 0) break;
+                total += read;
+                if (total > 2_000_000) throw new FormatException("subscription too large");
+                body.Append(buffer, 0, read);
+            }
+            var text = body.ToString();
+            var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(text));
             if (ok.Count == 0) throw new FormatException("no servers in this subscription");
             var old = rows.Where(r => r.S.Sub == url).Select(r => r.S).ToList();
             foreach (var r in rows.Where(r => r.S.Sub == url).ToList()) rows.Remove(r);

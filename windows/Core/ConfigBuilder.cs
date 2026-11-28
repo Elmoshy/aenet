@@ -100,7 +100,10 @@ public static class ConfigBuilder
                 m["wsSettings"] = w;
                 break;
             case "grpc":
-                m["grpcSettings"] = new JsonObject { ["serviceName"] = s.Path, ["multiMode"] = s.Mode == "multi" };
+                var grpc = new JsonObject { ["serviceName"] = s.Path, ["multiMode"] = s.Mode == "multi" };
+                var authority = Or(s.Host, fallback);
+                if (authority.Length > 0) grpc["authority"] = authority;
+                m["grpcSettings"] = grpc;
                 break;
             case "httpupgrade":
                 var hu = new JsonObject { ["path"] = path };

@@ -67,7 +67,6 @@ public static class LinkParser
         if (net == "raw") net = "tcp";
         var security = G("security", scheme == "trojan" ? "tls" : "none").ToLowerInvariant();
         var path = net == "grpc" ? (q.ContainsKey("servicename") ? G("servicename") : G("path")) : G("path");
-        var insecure = G("allowinsecure") == "1" || G("allowinsecure") == "true" || G("insecure") == "1";
         return new Server
         {
             Name = name.Length == 0 ? addr : name,
@@ -80,7 +79,7 @@ public static class LinkParser
             Pin = G("pcs"), Vcn = G("vcn"),
             Pbk = G("pbk"), Sid = G("sid"), Spx = G("spx"),
             Fragment = G("fragment") == "1" || G("fragment") == "true",
-            AutoPin = security == "tls" && (insecure || (G("pcs").Length == 0 && G("vcn").Length == 0))
+            AutoPin = false
         };
     }
 

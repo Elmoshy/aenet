@@ -42,7 +42,6 @@ object LinkParser {
         var net = (q["type"] ?: "tcp").lowercase()
         if (net == "raw") net = "tcp"
         val security = (q["security"] ?: if (scheme == "trojan") "tls" else "none").lowercase()
-        val insecure = q["allowinsecure"] == "1" || q["allowinsecure"] == "true" || q["insecure"] == "1"
         val path = if (net == "grpc") (q["servicename"] ?: q["path"] ?: "") else (q["path"] ?: "")
         return Server(
             name = name.ifBlank { addr },
@@ -53,7 +52,7 @@ object LinkParser {
             security = security, sni = q["sni"] ?: q["peer"] ?: "",
             fp = q["fp"] ?: "chrome", alpn = q["alpn"] ?: "",
             pin = q["pcs"] ?: "", vcn = q["vcn"] ?: "",
-            autoPin = security == "tls" && (insecure || (q["pcs"].isNullOrBlank() && q["vcn"].isNullOrBlank())),
+            autoPin = false,
             pbk = q["pbk"] ?: "", sid = q["sid"] ?: "", spx = q["spx"] ?: "",
             fragment = q["fragment"] == "1" || q["fragment"] == "true"
         )
@@ -75,7 +74,7 @@ object LinkParser {
             network = s("net").ifBlank { "tcp" }.lowercase(), headerType = s("type").ifBlank { "none" },
             host = s("host"), path = s("path"),
             security = if (tls) "tls" else "none", sni = s("sni"), fp = s("fp").ifBlank { "chrome" }, alpn = s("alpn"),
-            autoPin = tls
+            autoPin = false
         )
     }
 

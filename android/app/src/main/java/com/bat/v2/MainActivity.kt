@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var imgPower: ImageView
 
     private var connecting = false
+    private var connectAttempt = 0
     private var listSig = Int.MIN_VALUE
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { reload() }
@@ -185,6 +186,14 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- power
     private fun onPower() {
+        // Cancel an in-flight preparation instead of allowing a second start to race it.
+        if (connecting && Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
+            connectAttempt++
+            connecting = false
+            Engine.stop(this)
+            render()
+            return
+        }
         if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             Guard.userStopped = true
             Engine.stop(this); connecting = false; render(); return
@@ -192,14 +201,16 @@ class MainActivity : AppCompatActivity() {
         val s = selected() ?: run { toast("Add a server first"); return }
         showError(null)
         Guard.userStopped = false
-        connecting = true; render()
+        connecting = true
+        val attempt = ++connectAttempt
+        render()
         pool.execute {
             val r = try { Engine.prepare(store, s) } catch (e: Exception) {
-                runOnUiThread { if (!isDestroyed) { connecting = false; showError(e.message ?: e.toString()); render() } }
+                runOnUiThread { if (!isDestroyed && attempt == connectAttempt) { connecting = false; showError(e.message ?: e.toString()); render() } }
                 return@execute
             }
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || attempt != connectAttempt || !connecting) return@runOnUiThread
                 Guard.pings[r.server.id] = if (r.error == null) r.delay else -1L
                 if (r.server != s) reload()
                 showError(r.error)

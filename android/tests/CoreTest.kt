@@ -9,8 +9,8 @@ fun main() {
     check("trojan host", t.address == "server.example.com" && t.port == 2087)
     check("trojan secret/name", t.secret == "pass123" && t.name == "Go")
     check("trojan sni/fp/security", t.sni == "www.speedtest.net" && t.fp == "chrome" && t.security == "tls")
-    check("tls link gets auto-pin fallback by default", t.autoPin)
-    check("explicit pcs disables auto pin", !LinkParser.parseOne("trojan://p@h.com:443?security=tls&pcs=ab#x").autoPin)
+    check("tls link does not auto-pin by default", !t.autoPin)
+    check("explicit pin disables auto pin", !LinkParser.parseOne("trojan://p@h.com:443?security=tls&pcs=ab#x").autoPin)
     check("plain link has no auto pin", !LinkParser.parseOne("vless://u@h.com:443?security=none#x").autoPin)
 
     val pinned = t.copy(pin = "AA:BB:cc:" + "00".repeat(29))
@@ -53,7 +53,7 @@ fun main() {
     val vmJson = """{"v":"2","ps":"vm","add":"vm.example.com","port":"443","id":"uuid-1","aid":"0","scy":"auto","net":"ws","type":"none","host":"vm.example.com","path":"/p","tls":"tls","sni":"vm.example.com"}"""
     val b = java.util.Base64.getEncoder().encodeToString(vmJson.toByteArray())
     val vm = LinkParser.parseOne("vmess://$b")
-    check("vmess over tls gets the auto pin flag", vm.autoPin)
+    check("vmess TLS does not auto-pin by default", !vm.autoPin)
     check("vmess", vm.protocol == "vmess" && vm.address == "vm.example.com" && vm.port == 443 && vm.network == "ws" && vm.security == "tls" && vm.name == "vm")
 
     val cred = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("aes-256-gcm:pw".toByteArray())
@@ -64,7 +64,7 @@ fun main() {
     check("ss legacy", s2.method == "aes-128-gcm" && s2.secret == "pw2" && s2.address == "9.9.9.9" && s2.port == 1234)
 
     val ai = LinkParser.parseOne("trojan://p@h.com:443?security=tls&allowInsecure=1#x")
-    check("allowInsecure -> autoPin", ai.autoPin)
+    check("allowInsecure link does not auto-pin", !ai.autoPin)
 
     val many = LinkParser.parseAll("trojan://p@a.com:1#a\nhttp://nope\nvless://u@b.com:2#b\nvless://broken")
     check("parseAll counts", many.servers.size == 2 && many.failed.size == 2)
@@ -154,6 +154,10 @@ fun main() {
         vmBack.network == "ws" && vmBack.security == "tls" && vmBack.path == vm.path && vmBack.name == vm.name)
     val grpc = LinkParser.parseOne("vless://u@h.com:443?security=tls&type=grpc&serviceName=svc&mode=multi#g")
     check("share round trip grpc service name", LinkParser.parseOne(LinkBuilder.build(grpc)).path == "svc")
+    val grpcCfg = Json.parse(ConfigFactory.full(grpc.copy(host = "grpc-authority.example"), null, false)) as Map<String, Any?>
+    val grpcOut = (grpcCfg["outbounds"] as List<Any?>)[0] as Map<String, Any?>
+    val grpcSettings = (grpcOut["streamSettings"] as Map<String, Any?>)["grpcSettings"] as Map<String, Any?>
+    check("grpc authority preserved in config", grpcSettings["authority"] == "grpc-authority.example")
 
     // ---- DNS override
     val dnsCfg = Json.parse(ConfigFactory.full(t, null, false, null, null, "warning", listOf("8.8.8.8", "9.9.9.9"))) as Map<String, Any?>

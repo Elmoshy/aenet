@@ -97,7 +97,14 @@ object Guard {
             failures = 0; health = 0; fastFail = false
             main.postDelayed({ check("after connect") }, 4000)
         }
-        if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) { health = 0; failures = 0 }
+        if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
+            health = 0; failures = 0
+            // Recover only an unexpected drop from an established connection. A user stop
+            // sets userStopped before calling Engine.stop and therefore is never restarted.
+            if (prev == V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped && !recovering) {
+                main.post { recover("unexpected disconnect") }
+            }
+        }
         onChange?.invoke()
     }
 

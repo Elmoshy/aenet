@@ -35,7 +35,7 @@ data class Server(
     /** verifyPeerCertByName */
     val vcn: String = "",
     /** pin the server certificate automatically on first use */
-    val autoPin: Boolean = true,
+    val autoPin: Boolean = false,
     val pbk: String = "",
     val sid: String = "",
     val spx: String = "",
@@ -65,7 +65,7 @@ data class Server(
                 network = s("network", "tcp"), headerType = s("headerType", "none"),
                 host = s("host"), path = s("path"), mode = s("mode"), security = s("security", "none"),
                 sni = s("sni"), fp = s("fp", "chrome"), alpn = s("alpn"), pin = s("pin"), vcn = s("vcn"),
-                autoPin = (m["autoPin"] as? Boolean) ?: true, pbk = s("pbk"), sid = s("sid"), spx = s("spx"),
+                autoPin = (m["autoPin"] as? Boolean) ?: false, pbk = s("pbk"), sid = s("sid"), spx = s("spx"),
                 fragment = (m["fragment"] as? Boolean) ?: false, sub = s("sub")
             )
         }

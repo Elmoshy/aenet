@@ -34,7 +34,7 @@ public class Server
     public string Spx { get; set; } = "";
     public bool Fragment { get; set; }
     /// pin the certificate the server really presents when the normal check fails (fake SNI, expired, unknown issuer). On by default
-    public bool AutoPin { get; set; } = true;
+    public bool AutoPin { get; set; } = false;
     /// old setting, no longer used (new Xray removed allowInsecure): never read from or written to the file
     [JsonIgnore] public bool AllowInsecure { get; set; }
     public string Sub { get; set; } = "";
@@ -65,17 +65,40 @@ public static class Store
     }
 
     static string File_ => System.IO.Path.Combine(Dir, "servers.json");
+    static string BackupFile => File_ + ".bak";
     static string SelFile => System.IO.Path.Combine(Dir, "selected.txt");
+
+    static List<Server> ReadFile(string path) =>
+        JsonSerializer.Deserialize<List<Server>>(File.ReadAllText(path), Opt) ?? new();
 
     public static List<Server> Load()
     {
-        try { return JsonSerializer.Deserialize<List<Server>>(File.ReadAllText(File_), Opt) ?? new(); }
-        catch { return new(); }
+        try { return ReadFile(File_); }
+        catch
+        {
+            try { return ReadFile(BackupFile); }
+            catch { return new(); }
+        }
     }
 
     public static void Save(IEnumerable<Server> list)
     {
-        try { File.WriteAllText(File_, JsonSerializer.Serialize(list.ToList(), Opt)); } catch { }
+        var temp = File_ + ".tmp";
+        try
+        {
+            var json = JsonSerializer.Serialize(list.ToList(), Opt);
+            File.WriteAllText(temp, json);
+            if (File.Exists(File_))
+            {
+                if (File.Exists(BackupFile)) File.Delete(BackupFile);
+                File.Replace(temp, File_, BackupFile, true);
+            }
+            else File.Move(temp, File_);
+        }
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
     }
 
     public static int LoadSelected()

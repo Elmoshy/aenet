@@ -60,7 +60,9 @@ object OutboundBuilder {
             "ws" -> m["wsSettings"] = linkedMapOf<String, Any?>("path" to s.path.ifBlank { "/" }).also {
                 (s.host.ifBlank { fallbackName }).let { h -> if (h.isNotBlank()) it["headers"] = mapOf("Host" to h) }
             }
-            "grpc" -> m["grpcSettings"] = mapOf("serviceName" to s.path, "multiMode" to (s.mode == "multi"))
+            "grpc" -> m["grpcSettings"] = mapOf("serviceName" to s.path, "multiMode" to (s.mode == "multi")).let { settings ->
+                (s.host.ifBlank { fallbackName }).takeIf { it.isNotBlank() }?.let { settings + ("authority" to it) } ?: settings
+            }
             "httpupgrade" -> m["httpupgradeSettings"] = linkedMapOf<String, Any?>("path" to s.path.ifBlank { "/" }).also {
                 (s.host.ifBlank { fallbackName }).let { h -> if (h.isNotBlank()) it["host"] = h }
             }
