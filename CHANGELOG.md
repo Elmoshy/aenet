@@ -1,0 +1,14 @@
+# Changelog
+All notable changes are listed here. Format based on Keep a Changelog.
+
+## [Unreleased]
+### Added
+- Ping and Share buttons on every server row in both apps. Share shows a QR code and the link with a copy button (Android also has Send).
+- Share links (LinkBuilder) import back into the same server on Android and Windows. Pin and fragment travel as pcs and fragment.
+- Windows: certificate auto pin is the default for every TLS server (same logic as Android). The insecure option is gone.
+- Windows: real delay test through a private Xray (falls back to a TCP test when xray.exe is missing).
+- Windows: layout now matches Android (header, Add button, More menu, server cards). See docs/UI-SPEC.md.
+- Windows 10/11 app (.NET Framework 4.8, WPF) with the same AMOLED look as the Android app.
+- Windows installer (Inno Setup) and portable build.
+- Server editor with every field, add by hand, paste, subscriptions, ping, failover.
+- Android app: Trojan, VLESS, VMess, Shadowsocks, QR, subscriptions, diagnose screen.
