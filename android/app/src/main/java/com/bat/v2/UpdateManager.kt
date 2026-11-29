@@ -6,15 +6,21 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Stable GitHub Releases updater. Downloads are accepted only after SHA-256 verification.
+ * Stable GitHub Releases updater. When ÆNET is connected, updater traffic is
+ * sent through the local Xray SOCKS inbound instead of bypassing the tunnel.
+ * Downloads are accepted only after SHA-256 verification.
  */
 object UpdateManager {
     private const val RELEASE_API =
         "https://api.github.com/repos/Elmoshy/aenet/releases/latest"
+    private val LOCAL_SOCKS_PROXY =
+        Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 10808))
 
     data class Release(
         val version: String,
@@ -24,8 +30,8 @@ object UpdateManager {
         val checksumsUrl: String
     )
 
-    fun check(): Release {
-        val json = JSONObject(readUrl(RELEASE_API))
+    fun check(tryLocalProxy: Boolean = false): Release {
+        val json = JSONObject(readUrl(RELEASE_API, tryLocalProxy))
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) {
             throw IllegalStateException("GitHub did not return a stable release")
         }
@@ -78,9 +84,10 @@ object UpdateManager {
     fun downloadAndVerify(
         context: Context,
         release: Release,
+        tryLocalProxy: Boolean = false,
         onProgress: (percent: Int, received: Long, total: Long) -> Unit
     ): File {
-        val checksumText = readUrl(release.checksumsUrl)
+        val checksumText = readUrl(release.checksumsUrl, tryLocalProxy)
         val expected = checksumText.lineSequence()
             .mapNotNull { line ->
                 val match = Regex("^([a-fA-F0-9]{64})\\s+\\*?(.+?)\\s*$").find(line)
@@ -93,7 +100,7 @@ object UpdateManager {
             context.cacheDir,
             "aenet-update-${release.version}.apk"
         )
-        val connection = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+        val connection = openConnection(release.apkUrl, tryLocalProxy).apply {
             connectTimeout = 15000
             readTimeout = 30000
             instanceFollowRedirects = true
@@ -136,8 +143,8 @@ object UpdateManager {
         }
     }
 
-    private fun readUrl(address: String): String {
-        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+    private fun readUrl(address: String, tryLocalProxy: Boolean): String {
+        val connection = openConnection(address, tryLocalProxy).apply {
             connectTimeout = 15000
             readTimeout = 20000
             instanceFollowRedirects = true
@@ -151,5 +158,15 @@ object UpdateManager {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun openConnection(address: String, tryLocalProxy: Boolean): HttpURLConnection {
+        val url = URL(address)
+        val raw = if (tryLocalProxy) {
+            url.openConnection(LOCAL_SOCKS_PROXY)
+        } else {
+            url.openConnection()
+        }
+        return raw as HttpURLConnection
     }
 }

@@ -337,9 +337,10 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.getLong("last_check", 0L) < 24L * 60L * 60L * 1000L) return
         if (manual) toast("Checking for updates...")
+        val useVpnProxy = Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED
         pool.execute {
             try {
-                val release = UpdateManager.check()
+                val release = UpdateManager.check(tryLocalProxy = useVpnProxy)
                 val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
                 val hasUpdate = UpdateManager.compareVersions(release.version, current) > 0
                 if (!manual) prefs.edit().putLong("last_check", now).apply()
@@ -366,6 +367,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadUpdate(release: UpdateManager.Release) {
+        val useVpnProxy = Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED
         val progress = ProgressDialog(this).apply {
             setTitle("Downloading ÆNET")
             setMessage("Preparing download...")
@@ -377,7 +379,9 @@ class MainActivity : AppCompatActivity() {
         }
         pool.execute {
             try {
-                val file = UpdateManager.downloadAndVerify(this, release) { percent, received, total ->
+                val file = UpdateManager.downloadAndVerify(
+                    this, release, tryLocalProxy = useVpnProxy
+                ) { percent, received, total ->
                     runOnUiThread {
                         if (!isDestroyed && progress.isShowing) {
                             progress.progress = percent
