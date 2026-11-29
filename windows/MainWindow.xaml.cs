@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -88,6 +89,11 @@ public partial class MainWindow : Window
             tray.Dispose();
         };
         Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
+        Loaded += async (_, _) =>
+        {
+            await Task.Delay(1800);
+            await CheckForUpdatesAsync(false);
+        };
     }
 
     void Apply(string state, string detail, string error)
@@ -343,8 +349,45 @@ public partial class MainWindow : Window
 
     void More_Click(object s, RoutedEventArgs e) => ShowMenu((FrameworkElement)s, PlacementMode.Bottom,
         ("Add subscription", () => Sub_Click(null, null)), ("Update subscriptions", () => UpdateSubs_Click(null, null)),
-        ("Core log", ShowLog), ("About", ShowAbout));
+        ("Check for updates", CheckUpdates_Click), ("Core log", ShowLog), ("About", ShowAbout));
 
+    void CheckUpdates_Click() => _ = CheckForUpdatesAsync(true);
+
+    async Task CheckForUpdatesAsync(bool manual)
+    {
+        bool userAcceptedUpdate = false;
+        try
+        {
+            var release = await UpdateManager.CheckAsync(() => on);
+            var current = UpdateManager.CurrentVersion;
+            if (release.Version.CompareTo(current) <= 0)
+            {
+                if (manual) Dlg.Info(this, "ÆNET is up to date", $"You are using version {current}");
+                return;
+            }
+
+            var notes = string.IsNullOrWhiteSpace(release.Notes) ? "No release notes were provided" : release.Notes.Trim();
+            if (notes.Length > 1200) notes = notes.Substring(0, 1200) + "…";
+            var prompt = $"Version {release.Version} is available\nCurrent version: {current}\n\n{notes}\n\nDownload and verify the update?";
+            if (!Dlg.Confirm(this, "ÆNET update available", prompt, "Download", "Later")) return;
+            userAcceptedUpdate = true;
+
+            var installer = await UpdateManager.DownloadAndVerifyAsync(release, () => on);
+            if (!Dlg.Confirm(this, "Update verified", $"SHA-256 verification succeeded for {release.InstallerName}\n\nRun the installer now? ÆNET will close during installation", "Install", "Later"))
+            {
+                try { File.Delete(installer); } catch { }
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo { FileName = installer, UseShellExecute = true });
+            exiting = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (manual || userAcceptedUpdate) Dlg.Info(this, "Update check failed", ex.Message);
+        }
+    }
     void ShowLog()
     {
         string text;
