@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.app.ProgressDialog
+import androidx.core.content.FileProvider
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -120,12 +124,14 @@ class MainActivity : AppCompatActivity() {
         if (stale.isNotEmpty()) updateSubs(stale, silent = true)
 
         render()
+        checkForUpdates(manual = false)
     }
 
     override fun onResume() {
         super.onResume()
         Guard.onChange = { runOnUiThread { render() } }
         render()
+        continuePendingInstall()
     }
 
     override fun onPause() {
@@ -303,7 +309,7 @@ class MainActivity : AppCompatActivity() {
     private fun showMore(anchor: View) {
         val items = listOf(
             "Diagnose selected server", "Core log", "Update subscriptions", "Add subscription",
-            "Manage subscriptions", "Apps that bypass the VPN", "Settings", "About"
+            "Manage subscriptions", "Apps that bypass the VPN", "Settings", "About", "Check for updates"
         )
         val m = PopupMenu(this, anchor)
         items.forEachIndexed { i, t -> m.menu.add(0, i, i, t) }
@@ -317,10 +323,134 @@ class MainActivity : AppCompatActivity() {
                 5 -> pickBypassApps()
                 6 -> showSettings()
                 7 -> showText("About", getString(R.string.app_name) + "\ncore: ${Engine.coreVersion()}\n\nTrojan, VLESS, VMess and Shadowsocks over the xray core.")
+                8 -> checkForUpdates(manual = true)
             }
             true
         }
         m.show()
+    }
+
+
+    // ---------------------------------------------------------------- updates
+    private fun checkForUpdates(manual: Boolean) {
+        val prefs = getSharedPreferences("aenet_updates", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong("last_check", 0L) < 24L * 60L * 60L * 1000L) return
+        if (manual) toast("Checking for updates...")
+        pool.execute {
+            try {
+                val release = UpdateManager.check()
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+                val hasUpdate = UpdateManager.compareVersions(release.version, current) > 0
+                if (!manual) prefs.edit().putLong("last_check", now).apply()
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    if (hasUpdate) showUpdateDialog(release, current)
+                    else if (manual) toast("You're using the latest version")
+                }
+            } catch (e: Exception) {
+                AppLog.add("update check failed: ${e.message ?: e}")
+                if (manual) runOnUiThread { if (!isDestroyed) toast("Update check failed: ${e.message ?: "network error"}") }
+            }
+        }
+    }
+
+    private fun showUpdateDialog(release: UpdateManager.Release, current: String) {
+        val notes = release.notes.ifBlank { "No release notes available" }
+        AlertDialog.Builder(this)
+            .setTitle("ÆNET update available")
+            .setMessage("Current version: $current\nNew version: ${release.version}\n\n$notes")
+            .setPositiveButton("Download") { _, _ -> downloadUpdate(release) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun downloadUpdate(release: UpdateManager.Release) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("Downloading ÆNET")
+            setMessage("Preparing download...")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            max = 100
+            progress = 0
+            setCancelable(false)
+            show()
+        }
+        pool.execute {
+            try {
+                val file = UpdateManager.downloadAndVerify(this, release) { percent, received, total ->
+                    runOnUiThread {
+                        if (!isDestroyed && progress.isShowing) {
+                            progress.progress = percent
+                            progress.setMessage(
+                                if (total > 0) "Downloaded ${received / 1024} / ${total / 1024} KB"
+                                else "Downloaded ${received / 1024} KB"
+                            )
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    progress.dismiss()
+                    getSharedPreferences("aenet_updates", Context.MODE_PRIVATE)
+                        .edit().putString("pending_apk", file.absolutePath).apply()
+                    installDownloadedApk(file)
+                }
+            } catch (e: Exception) {
+                AppLog.add("update download failed: ${e.message ?: e}")
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        progress.dismiss()
+                        AlertDialog.Builder(this)
+                            .setTitle("Update failed")
+                            .setMessage(e.message ?: "Could not download or verify the update")
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installDownloadedApk(file: java.io.File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("Allow app installs")
+                .setMessage("Android needs permission to install ÆNET updates from this app")
+                .setPositiveButton("Open settings") { _, _ ->
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            toast("Could not open Android installer: ${e.message}")
+        }
+    }
+
+    private fun continuePendingInstall() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()) return
+        val prefs = getSharedPreferences("aenet_updates", Context.MODE_PRIVATE)
+        val path = prefs.getString("pending_apk", null) ?: return
+        val file = java.io.File(path)
+        if (!file.exists()) {
+            prefs.edit().remove("pending_apk").apply()
+            return
+        }
+        prefs.edit().remove("pending_apk").apply()
+        installDownloadedApk(file)
     }
 
     private fun diagnose() {
