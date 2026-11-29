@@ -70,8 +70,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(new Action(AskExit));
                 return;
             }
-            guard.Stop();                          // stops xray and puts the Windows proxy back
-            SystemProxy.ResetIfOurs();             // double check: nothing of ours stays on
+            guard.Stop();
             tray.Dispose();
         };
         Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
