@@ -86,7 +86,7 @@ jobs:
           VER: ${{ inputs.version }}
         run: |
           V="${VER#v}"; [ -z "$V" ] || [ "$V" = "dev" ] && V="0.0.0-dev"
-          gradle :app:assembleRelease --no-daemon -PversionName="$V" -PversionCode="$((100 + GITHUB_RUN_NUMBER))"
+          gradle :app:assembleRelease --no-daemon -PversionName="$V" -PversionCode="$GITHUB_RUN_ID"
 
       - uses: actions/upload-artifact@v4
         with:
