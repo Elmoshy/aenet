@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     readonly Tray tray = new();
     bool on;
     bool exiting;
+    bool askingExit;
     bool hintShown;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
@@ -60,16 +61,17 @@ public partial class MainWindow : Window
             }
         };
 
-        // the X asks first
+        // the X asks first. A dialog cannot be shown from inside Closing (it breaks the window), so cancel and ask right after
         Closing += (_, e) =>
         {
             if (!exiting)
             {
-                var msg = on ? "The connection will stop." : "ÆNET will close.";
-                if (!Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { e.Cancel = true; return; }
-                exiting = true;
+                e.Cancel = true;
+                Dispatcher.BeginInvoke(new Action(AskExit));
+                return;
             }
-            guard.Stop();
+            guard.Stop();                          // stops xray and puts the Windows proxy back
+            SystemProxy.ResetIfOurs();             // double check: nothing of ours stays on
             tray.Dispose();
         };
         Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
@@ -87,6 +89,18 @@ public partial class MainWindow : Window
         Status.Foreground = B(color);
         PowerIcon.Foreground = B(state == "Disconnected" ? "#8A8A8A" : color);
         Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
+    }
+
+    void AskExit()
+    {
+        if (askingExit) return;
+        askingExit = true;
+        try
+        {
+            var msg = on ? "The connection will stop." : "ÆNET will close.";
+            if (Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { exiting = true; Close(); }
+        }
+        finally { askingExit = false; }
     }
 
     public void RestoreFromTray()

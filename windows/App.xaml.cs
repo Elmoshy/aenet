@@ -11,6 +11,7 @@ public partial class App : Application
     {
         try { Engine.Stop(); } catch { }
         try { SystemProxy.Set(false, Engine.Http); } catch { }
+        try { SystemProxy.ResetIfOurs(); } catch { }      // safety net: never leave our proxy on after we are gone
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -47,6 +48,7 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (s, ev) => Cleanup();
         Exit += (s, ev) => Cleanup();
+        AppDomain.CurrentDomain.ProcessExit += (s, ev) => Cleanup();
 
         base.OnStartup(e);
     }
