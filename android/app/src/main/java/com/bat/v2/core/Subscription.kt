@@ -41,7 +41,7 @@ object Subs {
             val o = old[key(n)]?.firstOrNull { it.id !in usedIds }
             if (o != null) {
                 usedIds.add(o.id)
-                n.copy(id = o.id, pin = if (n.pin.isBlank()) o.pin else n.pin, fragment = o.fragment, sub = subId)
+                n.copy(id = o.id, pin = if (n.pin.isBlank()) o.pin else n.pin, fragment = o.fragment, favorite = o.favorite, sub = subId)
             } else n.copy(sub = subId)
         }
         return existing.filter { it.sub != subId } + updated

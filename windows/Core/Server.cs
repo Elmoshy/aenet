@@ -38,6 +38,7 @@ public class Server
     /// old setting, no longer used (new Xray removed allowInsecure): never read from or written to the file
     [JsonIgnore] public bool AllowInsecure { get; set; }
     public string Sub { get; set; } = "";
+    public bool Favorite { get; set; } = false;
 
     public Server Copy() => (Server)MemberwiseClone();
 

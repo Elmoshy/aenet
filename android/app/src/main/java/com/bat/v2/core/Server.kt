@@ -42,7 +42,8 @@ data class Server(
     /** split the TLS hello into small pieces (helps against DPI) */
     val fragment: Boolean = false,
     /** id of the subscription this server came from (empty = added by hand) */
-    val sub: String = ""
+    val sub: String = "",
+    var favorite: Boolean = false
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "id" to id, "name" to name, "protocol" to protocol, "address" to address, "port" to port,
@@ -50,7 +51,7 @@ data class Server(
         "alterId" to alterId, "network" to network, "headerType" to headerType, "host" to host,
         "path" to path, "mode" to mode, "security" to security, "sni" to sni, "fp" to fp,
         "alpn" to alpn, "pin" to pin, "vcn" to vcn, "autoPin" to autoPin, "pbk" to pbk,
-        "sid" to sid, "spx" to spx, "fragment" to fragment, "sub" to sub
+        "sid" to sid, "spx" to spx, "fragment" to fragment, "sub" to sub, "favorite" to favorite
     )
 
     companion object {
@@ -66,7 +67,8 @@ data class Server(
                 host = s("host"), path = s("path"), mode = s("mode"), security = s("security", "none"),
                 sni = s("sni"), fp = s("fp", "chrome"), alpn = s("alpn"), pin = s("pin"), vcn = s("vcn"),
                 autoPin = (m["autoPin"] as? Boolean) ?: false, pbk = s("pbk"), sid = s("sid"), spx = s("spx"),
-                fragment = (m["fragment"] as? Boolean) ?: false, sub = s("sub")
+                fragment = (m["fragment"] as? Boolean) ?: false, sub = s("sub"),
+                favorite = (m["favorite"] as? Boolean) ?: false
             )
         }
     }

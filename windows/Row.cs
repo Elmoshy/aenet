@@ -14,7 +14,9 @@ public class Row : INotifyPropertyChanged
     public string Title => S.Name;
     public string Detail => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port} · {S.Network}/{S.Security}" +
         (S.Pin.Length > 0 ? " · pinned" : "") + (S.Fragment ? " · frag" : "");
-    public void Refresh() { N(nameof(Title)); N(nameof(Detail)); }
+    public string FavoriteGlyph => S.Favorite ? "★" : "☆";
+    public Brush FavoriteBrush => S.Favorite ? B("#FFD54F") : Grey;
+    public void Refresh() { N(nameof(Title)); N(nameof(Detail)); N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush)); }
 
     string ping = "- ms";
     public string Ping { get => ping; set { ping = value; N(nameof(Ping)); N(nameof(PingBrush)); } }

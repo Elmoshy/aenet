@@ -89,13 +89,19 @@ class MainActivity : AppCompatActivity() {
         tvError = findViewById(R.id.tvError)
         imgPower = findViewById(R.id.imgPower)
 
-        servers.addAll(store.load())
+        servers.addAll(store.load().sortedByDescending { it.favorite })
         adapter = ServerAdapter(servers, { store.selectedId }, Guard.pings,
             onSelect = { store.selectedId = it.id; adapter.notifyDataSetChanged(); render() },
             onPing = { pingOne(it) },
             onShare = { shareServer(it) },
             onEdit = { openEdit(it.id) },
-            onDelete = { confirmDelete(it) })
+            onDelete = { confirmDelete(it) },
+            onFavorite = { s ->
+                s.favorite = !s.favorite
+                servers.sortByDescending { it.favorite }
+                store.save(servers)
+                adapter.notifyDataSetChanged()
+            })
         findViewById<RecyclerView>(R.id.rv).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = this@MainActivity.adapter
@@ -185,7 +191,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reload() {
-        servers.clear(); servers.addAll(store.load())
+        servers.clear(); servers.addAll(store.load().sortedByDescending { it.favorite })
         listSig = Int.MIN_VALUE     // names or fields may have changed even when the count did not
         render()
     }
@@ -624,6 +630,7 @@ class MainActivity : AppCompatActivity() {
         val r = LinkParser.parseAll(t)
         if (r.servers.isNotEmpty()) {
             r.servers.forEach { servers.add(it) }
+            servers.sortByDescending { it.favorite }
             store.save(servers)
             if (store.selectedId == null) store.selectedId = r.servers.first().id
             render()

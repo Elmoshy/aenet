@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     bool exiting;
     bool askingExit;
     bool hintShown;
+    Row favoritePreviousSelection;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
@@ -30,8 +31,21 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Lb.ItemsSource = rows;
-        foreach (var s in Store.Load()) rows.Add(new Row(s));
-        Lb.SelectedIndex = rows.Count > 0 ? Math.Min(Store.LoadSelected(), rows.Count - 1) : -1;
+        var loaded = Store.Load();
+        int savedIndex = Store.LoadSelected();
+        int selectedIndex = loaded.Count == 0 || savedIndex < 0
+            ? -1
+            : Math.Min(savedIndex, loaded.Count - 1);
+        var selectedServer = selectedIndex >= 0 ? loaded[selectedIndex] : null;
+
+        foreach (var s in loaded.OrderByDescending(x => x.Favorite))
+            rows.Add(new Row(s));
+
+        if (selectedServer != null)
+            Lb.SelectedItem = rows.FirstOrDefault(r => ReferenceEquals(r.S, selectedServer));
+
+        if (Lb.SelectedIndex >= 0)
+            Store.SaveSelected(Lb.SelectedIndex);
 
         guard.Changed += (st, d, e) => Dispatcher.Invoke(() => Apply(st, d, e));
         guard.Pinned += sv => Dispatcher.Invoke(() =>
@@ -122,13 +136,58 @@ public partial class MainWindow : Window
 
     void Save() => Store.Save(rows.Select(r => r.S));
 
+    void SortRowsPreservingSelection(Row selected = null)
+    {
+        selected ??= Lb.SelectedItem as Row;
+        var ordered = rows.OrderByDescending(r => r.S.Favorite).ToList();
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            int current = rows.IndexOf(ordered[i]);
+            if (current != i) rows.Move(current, i);
+        }
+
+        if (selected != null && rows.Contains(selected))
+            Lb.SelectedItem = selected;
+
+        if (Lb.SelectedIndex >= 0)
+            Store.SaveSelected(Lb.SelectedIndex);
+    }
+
+    void Favorite_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        favoritePreviousSelection = Lb.SelectedItem as Row;
+    }
+
+    void Favorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not Row r)
+            return;
+
+        var selected = favoritePreviousSelection ?? Lb.SelectedItem as Row;
+        favoritePreviousSelection = null;
+
+        r.S.Favorite = !r.S.Favorite;
+        r.Refresh();
+        SortRowsPreservingSelection(selected);
+        Save();
+    }
+
     int AddServers(IEnumerable<Server> list)
     {
         int n = 0;
         foreach (var s in list)
             if (!rows.Any(r => r.S.SameAs(s))) { rows.Add(new Row(s)); n++; }
+
+        SortRowsPreservingSelection();
         Save();
-        if (Lb.SelectedIndex < 0 && rows.Count > 0) Lb.SelectedIndex = 0;
+
+        if (Lb.SelectedIndex < 0 && rows.Count > 0)
+            Lb.SelectedIndex = 0;
+
+        if (Lb.SelectedIndex >= 0)
+            Store.SaveSelected(Lb.SelectedIndex);
+
         return n;
     }
 
@@ -213,8 +272,13 @@ public partial class MainWindow : Window
             var text = body.ToString();
             var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(text));
             if (ok.Count == 0) throw new FormatException("no servers in this subscription");
+            var selectedServer = (Lb.SelectedItem as Row)?.S;
             var old = rows.Where(r => r.S.Sub == url).Select(r => r.S).ToList();
-            foreach (var r in rows.Where(r => r.S.Sub == url).ToList()) rows.Remove(r);
+            bool selectedWasInSubscription = selectedServer != null &&
+                old.Any(x => ReferenceEquals(x, selectedServer));
+
+            foreach (var r in rows.Where(r => r.S.Sub == url).ToList())
+                rows.Remove(r);
             foreach (var sv in ok)
             {
                 sv.Sub = url;
@@ -223,9 +287,21 @@ public partial class MainWindow : Window
                 {
                     if (sv.Pin.Length == 0) sv.Pin = o.Pin;
                     sv.Fragment |= o.Fragment;
+                    sv.Favorite = o.Favorite;
                 }
             }
             AddServers(ok);
+
+            if (selectedWasInSubscription)
+            {
+                var replacement = rows.FirstOrDefault(r => r.S.SameAs(selectedServer));
+                if (replacement != null)
+                {
+                    Lb.SelectedItem = replacement;
+                    Store.SaveSelected(Lb.SelectedIndex);
+                }
+            }
+
             ShowInfo($"Subscription: {ok.Count} server(s)");
             return true;
         }
@@ -297,6 +373,7 @@ public partial class MainWindow : Window
         rows.Remove(r);
         Save();
         Lb.SelectedIndex = rows.Count == 0 ? -1 : Math.Min(Math.Max(i, 0), rows.Count - 1);
+        Store.SaveSelected(Lb.SelectedIndex);
     }
 
     void Delete_Click(object s, RoutedEventArgs e)
@@ -348,8 +425,10 @@ public partial class MainWindow : Window
         int i = rows.IndexOf(r);
         var edited = ServerEditor.Show(this, r.S);
         if (edited == null) return;
+        edited.Favorite = r.S.Favorite;
         rows[i] = new Row(edited);
         Lb.SelectedIndex = i;
+        Store.SaveSelected(i);
         Save();
         ShowInfo("Saved. Reconnect to apply");
     }
