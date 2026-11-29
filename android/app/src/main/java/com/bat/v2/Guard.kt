@@ -102,7 +102,8 @@ object Guard {
             // Recover only an unexpected drop from an established connection. A user stop
             // sets userStopped before calling Engine.stop and therefore is never restarted.
             if (prev == V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped && !recovering) {
-                main.post { recover("unexpected disconnect") }
+                // give another VPN app a moment to show up before deciding this was a drop
+                main.postDelayed({ recoverUnlessYielded("unexpected disconnect") }, 1500)
             }
         }
         onChange?.invoke()
@@ -148,6 +149,24 @@ object Guard {
     }
 
     // ------------------------------------------------------------------ recovery
+    /** Android has one VPN slot. If our tunnel went down and another app now owns the slot (NetMod, a company VPN...) we step aside instead of taking it back. */
+    @Suppress("DEPRECATION")
+    private fun otherVpnActive(): Boolean = try {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    } catch (e: Exception) { false }
+
+    private fun recoverUnlessYielded(reason: String) {
+        if (userStopped || recovering) return
+        if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED && otherVpnActive()) {
+            AppLog.add("another VPN app took over: staying off until you press power")
+            userStopped = true       // the power button clears this
+            onChange?.invoke()
+            return
+        }
+        recover(reason)
+    }
+
     private fun recover(reason: String) {
         if (recovering || userStopped) return
         if (!Prefs.autoReconnect) { AppLog.add("tunnel looks dead, auto reconnect is off"); return }
@@ -161,7 +180,7 @@ object Guard {
                 if (!keepAlivePending) {
                     keepAlivePending = true
                     AppLog.add("keep alive: next try in ${wait / 1000}s")
-                    main.postDelayed({ keepAlivePending = false; if (!userStopped && health != 1) recover(reason) }, wait)
+                    main.postDelayed({ keepAlivePending = false; if (!userStopped && health != 1) recoverUnlessYielded(reason) }, wait)
                 }
                 return
             }

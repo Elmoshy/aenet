@@ -3,6 +3,11 @@ All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Windows: minimize goes to the tray (notification area). Left click opens, right click has Open and Exit. Starting the app again brings the hidden window forward.
+- Windows: closing with the X asks Yes or No first.
+- Windows: new dark dialogs (confirm, message, text input, share, log) and dark menus without the white boxes.
+- Android: the app steps aside when another VPN app (NetMod and others) takes the VPN slot instead of taking it back.
+- Android: the QR scanner follows the phone orientation.
 - Ping and Share buttons on every server row in both apps. Share shows a QR code and the link with a copy button (Android also has Send).
 - Share links (LinkBuilder) import back into the same server on Android and Windows. Pin and fragment travel as pcs and fragment.
 - Windows: certificate auto pin is the default for every TLS server (same logic as Android). The insecure option is gone.

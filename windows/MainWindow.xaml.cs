@@ -18,7 +18,10 @@ public partial class MainWindow : Window
 
     readonly ObservableCollection<Row> rows = new();
     readonly Guard guard = new();
+    readonly Tray tray = new();
     bool on;
+    bool exiting;
+    bool hintShown;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
@@ -41,7 +44,34 @@ public partial class MainWindow : Window
             var h = new WindowInteropHelper(this).Handle;
             if (DwmSetWindowAttribute(h, 20, ref v, 4) != 0) DwmSetWindowAttribute(h, 19, ref v, 4);
         };
-        Closing += (_, _) => guard.Stop();
+        tray.OpenRequested += () => Dispatcher.Invoke(RestoreFromTray);
+        tray.ExitRequested += () => Dispatcher.Invoke(() => { exiting = true; Close(); });
+        Application.Current.SessionEnding += (_, _) => exiting = true;      // Windows is shutting down: never block it with a question
+
+        // minimize = go to the tray (next to the clock) instead of staying in the taskbar
+        StateChanged += (_, _) =>
+        {
+            if (WindowState != WindowState.Minimized) return;
+            Hide();
+            if (!hintShown)
+            {
+                hintShown = true;
+                tray.Balloon("ÆNET", on ? "Still connected. It runs in the tray. Right click the icon to exit." : "ÆNET runs in the tray. Right click the icon to exit.");
+            }
+        };
+
+        // the X asks first
+        Closing += (_, e) =>
+        {
+            if (!exiting)
+            {
+                var msg = on ? "The connection will stop." : "ÆNET will close.";
+                if (!Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { e.Cancel = true; return; }
+                exiting = true;
+            }
+            guard.Stop();
+            tray.Dispose();
+        };
         Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
     }
 
@@ -49,6 +79,7 @@ public partial class MainWindow : Window
     {
         on = state is "Connected" or "Connecting" or "Retrying" or "Switching";
         Status.Text = state == "Switching" ? "Switching server" : state;
+        tray.SetStatus(Status.Text);
         SubText.Text = detail;
         ErrText.Text = error;
         ErrText.Visibility = error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -56,6 +87,16 @@ public partial class MainWindow : Window
         Status.Foreground = B(color);
         PowerIcon.Foreground = B(state == "Disconnected" ? "#8A8A8A" : color);
         Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
+    }
+
+    public void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;       // makes Windows really bring it to the front
+        Topmost = false;
+        Focus();
     }
 
     void Power_Up(object s, MouseButtonEventArgs e)
@@ -115,7 +156,7 @@ public partial class MainWindow : Window
 
     async void TypeLink()
     {
-        var t = InputBox.Ask(this, "Link (vless:// vmess:// trojan:// ss:// or a subscription)");
+        var t = Dlg.Ask(this, "Add link", "Paste a vless, vmess, trojan or ss link, or a subscription link", "Add");
         if (!string.IsNullOrWhiteSpace(t)) await ImportAsync(t);
     }
 
@@ -180,7 +221,7 @@ public partial class MainWindow : Window
 
     async void Sub_Click(object s, RoutedEventArgs e)
     {
-        var url = InputBox.Ask(this, "Subscription link");
+        var url = Dlg.Ask(this, "Add subscription", "Paste the subscription link", "Add");
         if (!string.IsNullOrWhiteSpace(url)) await SubscribeAsync(url);
     }
 
@@ -197,11 +238,11 @@ public partial class MainWindow : Window
     // ---------------------------------------------------------------- menus
     void ShowMenu(FrameworkElement anchor, PlacementMode mode, params (string Text, Action Do)[] items)
     {
-        var m = new ContextMenu { Background = B("#0B0B0B"), Foreground = Brushes.White, BorderBrush = B("#262626"), PlacementTarget = anchor, Placement = mode };
+        var m = new ContextMenu { PlacementTarget = anchor, Placement = mode };
         foreach (var it in items)
         {
             var act = it.Do;
-            var mi = new MenuItem { Header = it.Text, Foreground = Brushes.White };
+            var mi = new MenuItem { Header = it.Text };
             mi.Click += (_, __) => act();
             m.Items.Add(mi);
         }
@@ -232,13 +273,13 @@ public partial class MainWindow : Window
     void ShowAbout()
     {
         var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        MessageBox.Show(this, $"ÆNET {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.", "About", MessageBoxButton.OK, MessageBoxImage.Information);
+        Dlg.Info(this, "About ÆNET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
     }
 
     // ---------------------------------------------------------------- delete
     void DeleteRow(Row r)
     {
-        if (MessageBox.Show(this, $"Delete \"{r.S.Name}\"?", "Delete", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!Dlg.Confirm(this, "Delete server", $"Delete \"{r.S.Name}\"?", "Delete", "Cancel", true)) return;
         int i = rows.IndexOf(r);
         rows.Remove(r);
         Save();
@@ -253,7 +294,7 @@ public partial class MainWindow : Window
     void DeleteAll_Click(object s, RoutedEventArgs e)
     {
         if (rows.Count == 0) return;
-        if (MessageBox.Show(this, "Delete all servers?", "Delete all", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (!Dlg.Confirm(this, "Delete all", "Delete all servers?", "Delete all", "Cancel", true)) return;
         rows.Clear();
         Save();
         Lb.SelectedIndex = -1;
@@ -335,41 +376,13 @@ public partial class MainWindow : Window
         {
             var c = await CertFetcher.FetchAsync(r.S.Address, r.S.Port, r.S.Sni.Length > 0 ? r.S.Sni : r.S.Address);
             var msg = $"Subject: {c.Subject}\nIssuer: {c.Issuer}\nValid until: {c.NotAfter:yyyy-MM-dd}\n\n" +
-                      "Pinning trusts THIS certificate only, even if expired. The app already does this by itself when the normal check fails. Use this to force it on a network you trust.\n\nPin it";
-            if (MessageBox.Show(this, msg + "?", "Pin certificate", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                      "Pinning trusts THIS certificate only, even if expired. The app already does this by itself when the normal check fails. Use this to force it on a network you trust.";
+            if (!Dlg.Confirm(this, "Pin certificate", msg, "Pin it", "Cancel", true)) return;
             r.S.Pin = c.Hash;
             r.Refresh();
             Save();
             ShowInfo("Certificate pinned. Reconnect to apply");
         }
         catch (Exception ex) { ShowInfo(ex.Message, true); }
-    }
-}
-
-public static class InputBox
-{
-    public static string Ask(Window owner, string title)
-    {
-        var w = new Window
-        {
-            Title = title, Width = 440, Height = 150, Owner = owner, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes.Black
-        };
-        var tb = new TextBox
-        {
-            Margin = new Thickness(12), Height = 30, Background = new SolidColorBrush(Color.FromRgb(11, 11, 11)),
-            Foreground = Brushes.White, CaretBrush = Brushes.White, VerticalContentAlignment = VerticalAlignment.Center,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(38, 38, 38))
-        };
-        string res = null;
-        var ok = new Button { Content = "OK", Width = 80, Height = 30, IsDefault = true, Margin = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        ok.Click += (_, _) => { res = tb.Text.Trim(); w.Close(); };
-        var sp = new StackPanel();
-        sp.Children.Add(tb);
-        sp.Children.Add(ok);
-        w.Content = sp;
-        w.Loaded += (_, _) => tb.Focus();
-        w.ShowDialog();
-        return res;
     }
 }

@@ -54,3 +54,14 @@ begin
       'If the app does not start, update Windows or install it from Microsoft.' + #13#10#13#10 +
       'Continue anyway?', mbConfirmation, MB_YESNO) = IDYES;
 end;
+
+// the app is killed on uninstall, so it cannot restore the proxy itself: turn our own proxy off (and only ours)
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Server: String;
+begin
+  if CurUninstallStep = usUninstall then
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Internet Settings', 'ProxyServer', Server) then
+      if Pos('127.0.0.1:10809', Server) > 0 then
+        RegWriteDWordValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Internet Settings', 'ProxyEnable', 0);
+end;

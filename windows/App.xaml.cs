@@ -5,6 +5,7 @@ namespace BatV2;
 public partial class App : Application
 {
     static Mutex single;
+    static EventWaitHandle showEvent;
 
     static void Cleanup()
     {
@@ -16,12 +17,21 @@ public partial class App : Application
     {
         bool first;
         single = new Mutex(true, @"Local\BatV2-single-instance", out first);
+        showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BatV2-show");
         if (!first)
         {
-            MessageBox.Show("BatV2 is already running. Check the other window", "BatV2");
+            // already running (maybe hidden in the tray): ask that window to come forward
+            try { showEvent.Set(); } catch { }
             Shutdown();
             return;
         }
+
+        // the first instance listens for "show yourself" from a second launch
+        new Thread(() =>
+        {
+            while (showEvent.WaitOne())
+                Dispatcher.BeginInvoke(new Action(() => (Application.Current.MainWindow as BatV2.MainWindow)?.RestoreFromTray()));
+        }) { IsBackground = true }.Start();
 
         SystemProxy.ResetIfOurs(); // leftover from a kill or a power cut
         KillStraysAtStart();
@@ -30,7 +40,8 @@ public partial class App : Application
         DispatcherUnhandledException += (s, ev) =>
         {
             Cleanup();
-            MessageBox.Show("BatV2 hit an error and will close.\n\n" + ev.Exception.Message, "BatV2");
+            try { Dlg.Info(null, "ÆNET", "ÆNET hit an error and will close.\n\n" + ev.Exception.Message); }
+            catch { MessageBox.Show("ÆNET hit an error and will close.\n\n" + ev.Exception.Message, "ÆNET"); }
             ev.Handled = true;
             Shutdown(1);
         };
