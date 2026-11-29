@@ -93,11 +93,7 @@ public static class Dlg
             Background = B("#0B0B0B"), BorderBrush = B("#262626"), BorderThickness = new Thickness(1.5), Child = inner,
             Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 0, Opacity = 0.7, Color = Colors.Black }
         };
-        w.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState == MouseButtonState.Pressed && !(e.OriginalSource is TextBox) && !(e.OriginalSource is System.Windows.Documents.Run))
-                try { w.DragMove(); } catch { }
-        };
+
         w.KeyDown += (_, e) => { if (e.Key == Key.Escape) w.Close(); };
         return w;
     }
