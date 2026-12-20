@@ -3,6 +3,11 @@ All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [Unreleased]
 ### Added
+- Windows: wide windows (1000 px and up) switch to a two column layout with a connection strip across the top. Below that the window looks as it did.
+- Windows: the server list has no scrollbar any more. A fade at the bottom edge shows when there is more below.
+- Windows: country chips replace the flag emoji, which Windows paints as two letters.
+### Fixed
+- Windows: the tray balloon, the exit dialog and the About box showed "AENET" with garbled characters.
 - Windows: minimize goes to the tray (notification area). Left click opens, right click has Open and Exit. Starting the app again brings the hidden window forward.
 - Windows: closing with the X asks Yes or No first.
 - Windows: new dark dialogs (confirm, message, text input, share, log) and dark menus without the white boxes.
