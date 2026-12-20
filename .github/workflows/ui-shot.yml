@@ -157,15 +157,33 @@ jobs:
           RealClick ($r.Left + 200) ($r.Top + 12)
           Start-Sleep -Milliseconds 800
 
-          $dlg = [IntPtr]::Zero
-          foreach ($dy in @(0, -10, 10, -20)) {
-            RealClick $fx ($fy + $dy)
-            Start-Sleep -Milliseconds 1800
-            $pt = New-Object W+POINT
-            [void][W]::GetCursorPos([ref]$pt)
-            $dlg = [W]::FindWindow($null, 'New server')
-            Write-Host "after click at $fx,$($fy + $dy): cursor $($pt.X),$($pt.Y), dialog $dlg, foreground $([W]::GetForegroundWindow())"
-            if ($dlg -ne [IntPtr]::Zero) { break }
+          # the + button opens a small menu; "New empty server" is the dialog we want
+          function OpenNewServer([int]$bx, [int]$by) {
+            RealClick $bx $by
+            Start-Sleep -Milliseconds 1500
+            try {
+              $root0 = [System.Windows.Automation.AutomationElement]::RootElement
+              $cond0 = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'New empty server')
+              $mi = $root0.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond0)
+              if ($mi -eq $null) {
+                Write-Host 'the New empty server menu item was not found, clicking where it sits'
+                RealClick ($bx - 60) ($by - 52)
+              } else {
+                $mi.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              }
+            } catch {
+              Write-Host "menu invoke failed: $_"
+              RealClick ($bx - 60) ($by - 52)
+            }
+            Start-Sleep -Seconds 2
+            return [W]::FindWindow($null, 'New server')
+          }
+
+          $dlg = OpenNewServer $fx $fy
+          Write-Host "dialog handle after the menu: $dlg"
+          if ($dlg -eq [IntPtr]::Zero) {
+            $dlg = OpenNewServer ($fx - 6) ($fy - 4)
+            Write-Host "dialog handle on the second try: $dlg"
           }
           if ($dlg -eq [IntPtr]::Zero) {
             Write-Host 'MISS: the New server dialog never opened'
