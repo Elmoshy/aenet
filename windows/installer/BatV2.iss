@@ -1,7 +1,7 @@
 ; Inno Setup script. Built by the GitHub Action. Output: installer\Output\BatV2-Setup.exe
 #define AppName "BatV2"
 #ifndef AppVersion
-  #define AppVersion "1.1.3"
+  #define AppVersion "1.1.4"
 #endif
 
 [Setup]
