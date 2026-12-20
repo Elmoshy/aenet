@@ -11,7 +11,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>BatV2</AssemblyName>
     <!-- the About box and the update check read this. The release build overrides it with the tag -->
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <RootNamespace>BatV2</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <DebugType>none</DebugType>

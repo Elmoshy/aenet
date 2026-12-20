@@ -1,6 +1,10 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [1.1.4] - 2026-12-20
+### Fixed
+- Windows: the New server / Edit server dialog, the Core log and the Share link box scroll without a scrollbar, the same as the server list, with the same fade at the bottom edge to show there is more below.
+
 ## [Unreleased]
 ### Added
 - Windows: wide windows (1000 px and up) switch to a two column layout with a connection strip across the top. Below that the window looks as it did.

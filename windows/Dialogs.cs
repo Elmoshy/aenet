@@ -56,8 +56,20 @@ public static class Dlg
     {
         Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 11,
         Background = B("#000000"), Foreground = Brushes.White, BorderBrush = B("#262626"), BorderThickness = new Thickness(1.5),
-        Padding = new Thickness(8), MaxHeight = maxHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        Padding = new Thickness(8), MaxHeight = maxHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden
     };
+
+    /// a scrolling box with no scrollbar and the bottom fade over it, inset so the box's own border stays visible
+    static Grid Scrolled(TextBox box, double height)
+    {
+        var g = new Grid();
+        g.Children.Add(box);
+        var fade = ScrollFade.Make(height, "#000000");
+        fade.Margin = new Thickness(2, 0, 2, 2);
+        g.Children.Add(fade);
+        ScrollFade.Attach(box, fade);
+        return g;
+    }
 
     /// borderless rounded window: title, close cross, then the body. Escape closes it, the frame drags it.
     public static Window Frame(Window owner, string title, double width, UIElement body)
@@ -197,7 +209,7 @@ public static class Dlg
         panel.Children.Add(qr);
         var box = Mono(link, 80);
         box.Margin = new Thickness(0, 12, 0, 0);
-        panel.Children.Add(box);
+        panel.Children.Add(Scrolled(box, 24));
         panel.Children.Add(new TextBlock
         {
             Text = "Anyone who has this link or QR can use the server.", Foreground = B("#8A8A8A"), FontSize = 12,
@@ -223,7 +235,7 @@ public static class Dlg
         var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         var tb = Mono(text, 320);
         tb.Height = 320;
-        panel.Children.Add(tb);
+        panel.Children.Add(Scrolled(tb, 32));
         var bar = Bar();
         bar.Margin = new Thickness(0, 14, 0, 0);
         panel.Children.Add(bar);
