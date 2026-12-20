@@ -1,0 +1,231 @@
+name: UI shot
+
+# temporary: runs the real app on a Windows runner, opens the New server dialog and screenshots it.
+# lives only on this branch, never on main.
+
+on:
+  push:
+    branches: [dialogs-scrollbar]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shot:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish
+        run: dotnet publish BatV2.csproj -c Release -o out -p:Version=9.9.9
+
+      - name: Seed servers and log
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:APPDATA 'BatV2'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          function Flag([int]$a, [int]$b) { [char]::ConvertFromUtf32(0x1F1E6 + $a) + [char]::ConvertFromUtf32(0x1F1E6 + $b) }
+          $nodes = @(
+            @{ name = (Flag 3 4) + 'Elmoshy-41Mbps'; protocol = 'vless'; address = '216.106.187.170'; port = 443; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 13 11) + 'Elmoshy-42Mbps'; protocol = 'vless'; address = '165.231.99.26'; port = 8443; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 5 17) + 'Elmoshy-41Mbps'; protocol = 'vless'; address = '45.80.215.8'; port = 443; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 3 4) + 'Elmoshy-39Mbps'; protocol = 'vless'; address = 'wdefrer.iddns.ir'; port = 2087; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 13 11) + 'Elmoshy-37Mbps'; protocol = 'vless'; address = 'vip12.farvyboy.ir'; port = 443; secret = 'test'; network = 'ws'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 3 4) + 'Elmoshy-36Mbps'; protocol = 'vless'; address = '94.103.168.62'; port = 2087; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = (Flag 18 4) + 'Elmoshy-4Mbps'; protocol = 'vless'; address = '5b1884b0c7.xorvia.ir'; port = 443; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'www.speedtest.com' },
+            @{ name = 'No flag on this one'; protocol = 'trojan'; address = '198.51.100.7'; port = 8443; secret = 'test'; network = 'tcp'; security = 'tls'; sni = 'example.com' }
+          )
+          $nodes | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $dir 'servers.json') -Encoding utf8
+          $log = @()
+          for ($i = 1; $i -le 60; $i++) {
+            $log += ("2026/12/20 17:{0:00}:00 from 127.0.0.1:51234 accepted tcp:example.com:443 [proxy-out] email: user-{0}" -f $i)
+          }
+          Set-Content -Path (Join-Path $dir 'core.log') -Value $log -Encoding utf8
+          "seeded $($nodes.Count) servers and $($log.Count) log lines into $dir"
+
+      - name: Run and capture
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class W {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+            [DllImport("user32.dll")] public static extern IntPtr PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, int d, UIntPtr e);
+          }
+          "@
+
+          function ShotWindow($h, $path) {
+            $r = New-Object W+RECT
+            [void][W]::GetWindowRect($h, [ref]$r)
+            $w = $r.Right - $r.Left
+            $ht = $r.Bottom - $r.Top
+            $bmp = New-Object System.Drawing.Bitmap $w, $ht
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $ok = [W]::PrintWindow($h, $hdc, 2)
+            $g.ReleaseHdc($hdc)
+            $g.Dispose()
+            if (-not $ok) {
+              $bmp.Dispose()
+              $bmp = New-Object System.Drawing.Bitmap $w, $ht
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
+              $g.Dispose()
+              Write-Host "PrintWindow returned false for $path, used CopyFromScreen"
+            }
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            Write-Host "saved $path at $w x $ht"
+          }
+
+          function ShotScreen($path) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
+            $g.Dispose()
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            Write-Host "saved $path at $($b.Width) x $($b.Height)"
+          }
+
+          function ClickAt($h, [int]$cx, [int]$cy) {
+            $lp = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
+            [void][W]::PostMessage($h, 0x0200, [IntPtr]::Zero, $lp)
+            Start-Sleep -Milliseconds 150
+            [void][W]::PostMessage($h, 0x0201, [IntPtr]1, $lp)
+            Start-Sleep -Milliseconds 100
+            [void][W]::PostMessage($h, 0x0202, [IntPtr]::Zero, $lp)
+          }
+
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+          Write-Host "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+
+          $exe = (Resolve-Path 'out\BatV2.exe').Path
+          $p = Start-Process -FilePath $exe -PassThru
+          $h = [IntPtr]::Zero
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $p.Refresh()
+            if ($p.HasExited) { throw "app exited during startup with code $($p.ExitCode)" }
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $h = $p.MainWindowHandle; break }
+          }
+          if ($h -eq [IntPtr]::Zero) { throw 'the main window never appeared' }
+          Write-Host "window handle $h"
+          [void][W]::ShowWindow($h, 9)
+          [void][W]::SetForegroundWindow($h)
+          Start-Sleep -Seconds 5
+
+          [void][W]::SetWindowPos($h, [IntPtr]::Zero, 20, 20, 476, 748, 0x0040)
+          Start-Sleep -Seconds 3
+          ShotWindow $h (Join-Path (Get-Location) 'shots\app-small.png')
+
+          # the round + button at the bottom right opens the New server dialog
+          $c = New-Object W+RECT
+          [void][W]::GetClientRect($h, [ref]$c)
+          $cx = $c.Right - 70
+          $cy = $c.Bottom - 48
+          Write-Host "client $($c.Right) x $($c.Bottom), clicking the + at $cx,$cy"
+
+          $dlg = [IntPtr]::Zero
+          $offsets = @(0, -12, 12, -24, 24)
+          foreach ($dx in $offsets) {
+            ClickAt $h ($cx + $dx) $cy
+            Start-Sleep -Milliseconds 1500
+            $dlg = [W]::FindWindow($null, 'New server')
+            if ($dlg -ne [IntPtr]::Zero) { Write-Host "dialog opened with offset $dx"; break }
+          }
+          if ($dlg -eq [IntPtr]::Zero) {
+            Write-Host 'MISS: the New server dialog never opened'
+            ShotScreen (Join-Path (Get-Location) 'shots\miss.png')
+          } else {
+            Start-Sleep -Seconds 2
+            ShotWindow $dlg (Join-Path (Get-Location) 'shots\new-server-top.png')
+            ShotScreen (Join-Path (Get-Location) 'shots\new-server-screen.png')
+
+            # scroll to the bottom of the dialog: the fade should go away and no bar should appear
+            $r = New-Object W+RECT
+            [void][W]::GetWindowRect($dlg, [ref]$r)
+            $sx = [int](($r.Left + $r.Right) / 2)
+            $sy = [int](($r.Top + $r.Bottom) / 2)
+            $wlp = [IntPtr](($sy -shl 16) -bor ($sx -band 0xFFFF))
+            for ($i = 0; $i -lt 10; $i++) {
+              [void][W]::PostMessage($dlg, 0x020A, [IntPtr](0xFF88 -shl 16), $wlp)
+              Start-Sleep -Milliseconds 200
+            }
+            Start-Sleep -Seconds 1
+            ShotWindow $dlg (Join-Path (Get-Location) 'shots\new-server-bottom.png')
+
+            [void][W]::PostMessage($dlg, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+            Start-Sleep -Seconds 2
+          }
+
+          # the Core log dialog: same treatment on the scrolling text box
+          try {
+            ClickAt $h ($c.Right - 38) 38
+            Start-Sleep -Milliseconds 1200
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Core log')
+            $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            if ($el -eq $null) {
+              Write-Host 'the Core log menu item was not found'
+            } else {
+              $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              Start-Sleep -Seconds 2
+              ShotScreen (Join-Path (Get-Location) 'shots\core-log-screen.png')
+            }
+          } catch {
+            Write-Host "core log shot failed: $_"
+          }
+
+          Stop-Process -Id $p.Id -Force
+          Write-Host 'done'
+
+      - name: App errors
+        if: always()
+        run: |
+          Get-WinEvent -LogName Application -MaxEvents 40 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'Application Error|.NET Runtime|Windows Error Reporting' } |
+            Select-Object -First 5 TimeCreated, ProviderName, Message | Format-List
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: windows/shots
+          if-no-files-found: warn
+
+      # so the screenshots can be read back without a token
+      - name: Commit the shots
+        if: always()
+        run: |
+          Get-ChildItem shots -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table
+          git config user.name "ui-shot"
+          git config user.email "ui-shot@users.noreply.github.com"
+          git add -f shots
+          if (-not (git status --porcelain)) { Write-Host 'nothing to commit'; exit 0 }
+          git commit -m "ui shots"
+          git push
