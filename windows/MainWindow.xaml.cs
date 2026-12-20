@@ -25,12 +25,28 @@ public partial class MainWindow : Window
     bool askingExit;
     bool hintShown;
     Row favoritePreviousSelection;
+    ScrollViewer listScroll;
+
+    /// True when the window is wide enough for the two column layout. Every layout switch hangs off this.
+    public static readonly DependencyProperty WideProperty =
+        DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public bool Wide
+    {
+        get => (bool)GetValue(WideProperty);
+        set => SetValue(WideProperty, value);
+    }
+
+    const double WideFrom = 1000;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
     public MainWindow()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => ApplyLayout();
+        Lb.Loaded += (_, _) => { HookScroll(); UpdateFade(); };
+        rows.CollectionChanged += (_, __) => RefreshCount();
         Lb.ItemsSource = rows;
         var loaded = Store.Load();
         int savedIndex = Store.LoadSelected();
@@ -72,7 +88,7 @@ public partial class MainWindow : Window
             if (!hintShown)
             {
                 hintShown = true;
-                tray.Balloon("Ãƒâ€ NET", on ? "Still connected. It runs in the tray. Right click the icon to exit." : "Ãƒâ€ NET runs in the tray. Right click the icon to exit.");
+                tray.Balloon("ÆNET", on ? "Still connected. It runs in the tray. Right click the icon to exit." : "ÆNET runs in the tray. Right click the icon to exit.");
             }
         };
 
@@ -89,6 +105,8 @@ public partial class MainWindow : Window
             tray.Dispose();
         };
         Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
+        RefreshCount();
+        ApplyLayout();
         Loaded += async (_, _) =>
         {
             await Task.Delay(1800);
@@ -99,6 +117,7 @@ public partial class MainWindow : Window
     void Apply(string state, string detail, string error)
     {
         on = state is "Connected" or "Connecting" or "Retrying" or "Switching";
+        if (HeroPower != null) HeroPower.Content = on ? "Disconnect" : "Connect";
         Status.Text = state == "Switching" ? "Switching server" : state;
         tray.SetStatus(Status.Text);
         SubText.Text = detail;
@@ -110,14 +129,61 @@ public partial class MainWindow : Window
         Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
     }
 
+    // wide layout only above the breakpoint; below it the window looks exactly as it always has
+    void ApplyLayout()
+    {
+        bool wide = ActualWidth >= WideFrom;
+        if (wide == Wide) return;
+        Wide = wide;
+        SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+        Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        ListHead.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        Fab.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+        UpdateFade();
+    }
+
+    void RefreshCount()
+    {
+        if (NodeCount != null) NodeCount.Text = rows.Count.ToString();
+    }
+
+    void HookScroll()
+    {
+        if (listScroll != null) return;
+        listScroll = FindScroll(Lb);
+        if (listScroll == null) return;
+        listScroll.ScrollChanged += (_, __) => UpdateFade();
+        UpdateFade();
+    }
+
+    static ScrollViewer FindScroll(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            var found = FindScroll(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    // the list has no scrollbar at all, so the fade at its bottom edge is the only sign that more is below
+    void UpdateFade()
+    {
+        if (Fade == null) return;
+        bool more = listScroll != null && listScroll.ScrollableHeight - listScroll.VerticalOffset > 0.5;
+        Fade.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     void AskExit()
     {
         if (askingExit) return;
         askingExit = true;
         try
         {
-            var msg = on ? "The connection will stop." : "Ãƒâ€ NET will close.";
-            if (Dlg.Confirm(this, "Exit Ãƒâ€ NET", msg, "Yes", "No")) { exiting = true; Close(); }
+            var msg = on ? "The connection will stop." : "ÆNET will close.";
+            if (Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { exiting = true; Close(); }
         }
         finally { askingExit = false; }
     }
@@ -344,8 +410,14 @@ public partial class MainWindow : Window
         m.IsOpen = true;
     }
 
-    void Fab_Up(object s, MouseButtonEventArgs e) => ShowMenu(Fab, PlacementMode.Top,
+    void Fab_Up(object s, MouseButtonEventArgs e) => ShowAddMenu(Fab, PlacementMode.Top);
+
+    void AddWide_Click(object s, RoutedEventArgs e) => ShowAddMenu(AddWide, PlacementMode.Bottom);
+
+    void ShowAddMenu(FrameworkElement anchor, PlacementMode mode) => ShowMenu(anchor, mode,
         ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile), ("New empty server", () => New_Click(null, null)));
+
+    void HeroPower_Click(object s, RoutedEventArgs e) => Power_Up(s, null);
 
     void More_Click(object s, RoutedEventArgs e) => ShowMenu((FrameworkElement)s, PlacementMode.Bottom,
         ("Add subscription", () => Sub_Click(null, null)), ("Update subscriptions", () => UpdateSubs_Click(null, null)),
@@ -405,7 +477,7 @@ public partial class MainWindow : Window
     void ShowAbout()
     {
         var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        Dlg.Info(this, "About Ãƒâ€ NET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
+        Dlg.Info(this, "About ÆNET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
     }
 
     // ---------------------------------------------------------------- delete

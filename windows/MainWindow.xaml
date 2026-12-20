@@ -39,6 +39,74 @@
             <Setter Property="FontSize" Value="15" />
         </Style>
 
+        <!-- white pill, used by Add and Disconnect in the wide layout -->
+        <Style x:Key="PillLight" TargetType="Button">
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="White" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#E4E4E4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- outlined pill, used by Share in the wide layout -->
+        <Style x:Key="PillGhost" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="17" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#161616" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- wide layout only: two cards per row -->
+        <ItemsPanelTemplate x:Key="TwoColumn">
+            <UniformGrid Columns="2" />
+        </ItemsPanelTemplate>
+
+        <Style x:Key="NodeList" TargetType="ListBox">
+            <Setter Property="Margin" Value="0,16,0,0" />
+            <Setter Property="Padding" Value="0,0,0,88" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="ItemsPanel" Value="{StaticResource TwoColumn}" />
+                    <Setter Property="Margin" Value="0,0,0,0" />
+                    <Setter Property="Padding" Value="0,0,0,0" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style TargetType="ListBoxItem">
             <Setter Property="Margin" Value="0,0,0,10" />
             <Setter Property="Template">
@@ -59,12 +127,24 @@
                 </Setter.Value>
             </Setter>
             <EventSetter Event="PreviewMouseRightButtonDown" Handler="Item_Right" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="Margin" Value="0,0,14,14" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
     <Grid>
-    <DockPanel Margin="16">
-        <Grid DockPanel.Dock="Top" Height="48">
+    <Grid x:Name="Body" Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Height="48">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -77,7 +157,8 @@
             </StackPanel>
         </Grid>
 
-        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
+        <!-- small window: the power button and the status, unchanged -->
+        <StackPanel x:Name="SmallHead" Grid.Row="1" HorizontalAlignment="Center">
             <Border x:Name="Power" Width="140" Height="140" CornerRadius="70" Margin="0,24,0,0"
                     Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
                     Cursor="Hand" MouseLeftButtonUp="Power_Up">
@@ -91,46 +172,134 @@
                        TextAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed" />
         </StackPanel>
 
-        <ListBox x:Name="Lb" MouseDoubleClick="Lb_DoubleClick" Margin="0,16,0,0" Padding="0,0,0,88" Background="Transparent" BorderThickness="0"
-                 HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ContextMenu>
-                <ContextMenu Background="#0B0B0B" Foreground="White">
-                    <MenuItem Header="Edit" Click="Edit_Click" />
-                    <MenuItem Header="Ping" Click="PingOne_Click" />
-                    <MenuItem Header="Share (link / QR)" Click="Share_Click" />
-                    <MenuItem Header="Pin certificate now" Click="Pin_Click" />
-                    <MenuItem Header="Delete" Click="Delete_Click" />
-                </ContextMenu>
-            </ListBox.ContextMenu>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel>
-                        <Grid>
-  <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="*" />
-    <ColumnDefinition Width="Auto" />
-    <ColumnDefinition Width="Auto" />
-  </Grid.ColumnDefinitions>
-  <TextBlock Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-  <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
-          FontFamily="Segoe UI Symbol" FontSize="22" Width="34" Height="32"
-          Background="Transparent" BorderThickness="0" Cursor="Hand"
-          ToolTip="Toggle favorite" PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown" Click="Favorite_Click" />
-  <TextBlock Grid.Column="2" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
-             FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
-</Grid>
-                        <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
-                            <Button Style="{StaticResource RowBtn}" Content="&#xE945;" ToolTip="Ping" Click="RowPing_Click" />
-                            <Button Style="{StaticResource RowBtn}" Content="&#xE72D;" ToolTip="Share" Click="RowShare_Click" />
-                            <Button Style="{StaticResource RowBtn}" Content="&#xE70F;" ToolTip="Edit" Click="RowEdit_Click" />
-                            <Button Style="{StaticResource RowBtn}" Content="&#xE74D;" ToolTip="Delete" Click="RowDelete_Click" />
+        <!-- wide window: list header with the node count and Add -->
+        <Grid x:Name="ListHead" Grid.Row="2" Visibility="Collapsed" Height="36" Margin="0,16,0,10">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="NODES" FontSize="11" FontWeight="Bold" Foreground="#6F6F6F" VerticalAlignment="Center" />
+                <TextBlock x:Name="NodeCount" Text="0" FontSize="11" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button x:Name="AddWide" Content="+  Add" HorizontalAlignment="Right" Style="{StaticResource PillLight}" Click="AddWide_Click" />
+        </Grid>
+
+        <Grid Grid.Row="3">
+            <ListBox x:Name="Lb" Style="{StaticResource NodeList}" MouseDoubleClick="Lb_DoubleClick"
+                     Background="Transparent" BorderThickness="0"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                <ListBox.ContextMenu>
+                    <ContextMenu Background="#0B0B0B" Foreground="White">
+                        <MenuItem Header="Edit" Click="Edit_Click" />
+                        <MenuItem Header="Ping" Click="PingOne_Click" />
+                        <MenuItem Header="Share (link / QR)" Click="Share_Click" />
+                        <MenuItem Header="Pin certificate now" Click="Pin_Click" />
+                        <MenuItem Header="Delete" Click="Delete_Click" />
+                    </ContextMenu>
+                </ListBox.ContextMenu>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
+                                            BorderThickness="1" CornerRadius="6" Height="21" MinWidth="36" Padding="6,0"
+                                            Margin="0,0,8,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
+                                        <TextBlock Text="{Binding CountryCode}" FontSize="10" FontWeight="Bold" Foreground="#F4F4F4"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </Grid>
+                                <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
+                                        FontFamily="Segoe UI Symbol" FontSize="22" Width="34" Height="32"
+                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                        ToolTip="Toggle favorite" PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown" Click="Favorite_Click" />
+                                <TextBlock Grid.Column="2" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
+                                           FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            </Grid>
+                            <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <!-- in the wide layout the row buttons only show on the selected card; the detail is on screen -->
+                                            <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Style="{StaticResource RowBtn}" Content="&#xE945;" ToolTip="Ping" Click="RowPing_Click" />
+                                <Button Style="{StaticResource RowBtn}" Content="&#xE72D;" ToolTip="Share" Click="RowShare_Click" />
+                                <Button Style="{StaticResource RowBtn}" Content="&#xE70F;" ToolTip="Edit" Click="RowEdit_Click" />
+                                <Button Style="{StaticResource RowBtn}" Content="&#xE74D;" ToolTip="Delete" Click="RowDelete_Click" />
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-    </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- the list has no scrollbar; this fade is the only sign that there is more below -->
+            <Border x:Name="Fade" Height="40" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00000000" Offset="0" />
+                        <GradientStop Color="#FF000000" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+        </Grid>
+
+        <!-- wide window: the connection strip across the top -->
+        <Border x:Name="Hero" Grid.Row="1" Visibility="Collapsed" Margin="0,12,0,0"
+                Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="14" Padding="20,18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="96" Height="96" CornerRadius="48" Background="{StaticResource Card}" BorderThickness="3"
+                        BorderBrush="{Binding BorderBrush, ElementName=Power}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text, ElementName=PowerIcon}" FontFamily="Segoe MDL2 Assets" FontSize="36"
+                               Foreground="{Binding Foreground, ElementName=PowerIcon}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="20,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text, ElementName=Status}" Foreground="{Binding Foreground, ElementName=Status}"
+                               FontSize="26" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Text, ElementName=SubText}" Foreground="#8A8A8A" FontSize="13"
+                               Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border BorderBrush="#1E3A28" BorderThickness="1.5" Background="#0E1A12" CornerRadius="11"
+                            Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedItem.Ping, ElementName=Lb}" FontSize="13" FontWeight="Bold"
+                                   Foreground="{Binding SelectedItem.PingBrush, ElementName=Lb}" />
+                    </Border>
+                    <Button Content="Share" Style="{StaticResource PillGhost}" Click="Share_Click" />
+                    <Button x:Name="HeroPower" Content="Connect" Style="{StaticResource PillLight}" Height="34" Click="HeroPower_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+
     <Border x:Name="Fab" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Height="56" CornerRadius="28"
             Background="White" Cursor="Hand" Padding="18,0,22,0" MouseLeftButtonUp="Fab_Up">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
