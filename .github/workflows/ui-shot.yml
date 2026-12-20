@@ -176,7 +176,7 @@ jobs:
               RealClick ($bx - 60) ($by - 52)
             }
             Start-Sleep -Seconds 2
-            return [W]::FindWindow($null, 'New server')
+            return [W]::FindWindow([NullString]::Value, 'New server')
           }
 
           $dlg = OpenNewServer $fx $fy
@@ -257,4 +257,15 @@ jobs:
           git add -f shots
           if (-not (git status --porcelain)) { Write-Host 'nothing to commit'; exit 0 }
           git commit -m "ui shots"
+          git push
+
+      # the branch must carry only the real change
+      - name: Clean up the branch
+        if: always()
+        run: |
+          cd ..
+          git rm -q --ignore-unmatch .github/workflows/ui-shot.yml
+          git rm -r -q --ignore-unmatch windows/shots
+          if (-not (git status --porcelain)) { Write-Host 'nothing to clean'; exit 0 }
+          git commit -m "remove the temporary ui shot workflow and its screenshots"
           git push
