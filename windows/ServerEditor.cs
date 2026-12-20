@@ -180,11 +180,16 @@ public static class ServerEditor
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // no scrollbar, the same as the server list: the fade at the bottom edge is the only sign that more is below
+        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        var fade = ScrollFade.Make(40, "#000000");
         Grid.SetRow(scroll, 0);
+        Grid.SetRow(fade, 0);
         Grid.SetRow(bar, 1);
         grid.Children.Add(scroll);
+        grid.Children.Add(fade);
         grid.Children.Add(bar);
+        ScrollFade.Attach(scroll, fade);
         w.Content = grid;
 
         Server result = null;
