@@ -88,7 +88,7 @@ public partial class MainWindow : Window
             if (!hintShown)
             {
                 hintShown = true;
-                tray.Balloon("Ãƒâ€ NET", on ? "Still connected. It runs in the tray. Right click the icon to exit." : "Ãƒâ€ NET runs in the tray. Right click the icon to exit.");
+                tray.Balloon("ÆNET", on ? "Still connected. It runs in the tray. Right click the icon to exit." : "ÆNET runs in the tray. Right click the icon to exit.");
             }
         };
 
@@ -182,8 +182,8 @@ public partial class MainWindow : Window
         askingExit = true;
         try
         {
-            var msg = on ? "The connection will stop." : "Ãƒâ€ NET will close.";
-            if (Dlg.Confirm(this, "Exit Ãƒâ€ NET", msg, "Yes", "No")) { exiting = true; Close(); }
+            var msg = on ? "The connection will stop." : "ÆNET will close.";
+            if (Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { exiting = true; Close(); }
         }
         finally { askingExit = false; }
     }
@@ -477,7 +477,7 @@ public partial class MainWindow : Window
     void ShowAbout()
     {
         var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        Dlg.Info(this, "About Ãƒâ€ NET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
+        Dlg.Info(this, "About ÆNET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
     }
 
     // ---------------------------------------------------------------- delete
