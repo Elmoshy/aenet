@@ -432,15 +432,35 @@ public static class CertFetcher
     }
 }
 
-/// keeps the tunnel alive: health check, restart, failover to the next server
+/// keeps the tunnel alive: health check, restart, and failover when the server
+/// stops answering: to the lowest measured ping over 30 Mbps (see Failover),
+/// or to the next server when no measured server qualifies
 public sealed class Guard
 {
     public event Action<string, string, string> Changed; // state, detail, error
     public event Action<Server> Pinned;                  // a certificate was pinned: the server must be saved
     readonly object gate = new object();
+    readonly object pingGate = new object();
     CancellationTokenSource cts;
+    // the latest ping the UI knows per server (null = unmeasured / measuring / failed).
+    // The UI pushes a fresh copy on every measurement and list change, so failover
+    // never acts on a value the list no longer shows, and never invents one.
+    Dictionary<Server, int?> pings = new Dictionary<Server, int?>();
 
-    public void Start(List<Server> list, int idx)
+    public void UpdatePings(IDictionary<Server, int?> snapshot)
+    {
+        lock (pingGate)
+            pings = snapshot == null
+                ? new Dictionary<Server, int?>()
+                : new Dictionary<Server, int?>(snapshot);
+    }
+
+    Dictionary<Server, int?> PingSnapshot()
+    {
+        lock (pingGate) return new Dictionary<Server, int?>(pings);
+    }
+
+    public void Start(List<Server> list, int idx, IDictionary<Server, int?> pingSnapshot = null)
     {
         CancellationToken ct;
         lock (gate)
@@ -450,6 +470,7 @@ public sealed class Guard
             cts = new CancellationTokenSource();
             ct = cts.Token;
         }
+        UpdatePings(pingSnapshot);
         _ = Task.Run(() => Loop(list, idx, ct));
     }
 
@@ -481,6 +502,9 @@ public sealed class Guard
         int fails = 0, level = 0;
         bool connected = false;
         string note = "";
+        // servers that already failed since the last successful connection: their
+        // old ping must not pull failover straight back to them (see Failover)
+        var failedServers = new HashSet<Server>();
         try
         {
             while (!ct.IsCancellationRequested)
@@ -500,6 +524,7 @@ public sealed class Guard
                     if (ok)
                     {
                         fails = 0;
+                        failedServers.Clear();
                         connected = true;
                         Engine.Verbose = false;
                         Changed?.Invoke("Connected", label, "");
@@ -523,11 +548,19 @@ public sealed class Guard
                     fails++;
                     if (fails >= 2 && list.Count > 1)
                     {
-                        idx = (idx + 1) % list.Count;
+                        // same trigger as always (two failed checks); only the choice
+                        // of server changes: lowest known ping over 30 Mbps when one
+                        // is measured, otherwise the next server exactly as before.
+                        // The loop then connects to it immediately, no extra wait.
+                        failedServers.Add(s);
+                        var pick = Failover.Choose(list, idx, PingSnapshot(), failedServers);
+                        idx = pick.Index;
                         level = 0;
                         fails = 0;
                         connected = false;
-                        note = $"switched from {s.Name}. {why}";
+                        note = pick.Preferred
+                            ? $"switched from {s.Name} to {list[idx].Name} (lowest ping {pick.PingMs} ms, {pick.SpeedMbps:0.##} Mbps). {why}"
+                            : $"switched from {s.Name}. {why}";
                         break;
                     }
                     Changed?.Invoke(connected ? "Retrying" : "Connecting", label, why);

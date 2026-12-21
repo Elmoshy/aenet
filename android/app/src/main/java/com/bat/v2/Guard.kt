@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.bat.v2.core.Failover
 import com.bat.v2.core.Server
 import dev.dev7.lib.v2ray.utils.V2rayConfigs
 import dev.dev7.lib.v2ray.utils.V2rayConstants
@@ -223,10 +224,14 @@ object Guard {
         }
     }
 
+    /**
+     * Fastest-named (above 30 Mbps in the name) with the lowest known ping
+     * first; see Failover for the fallback order when there is no such
+     * server. At most five are tried, as before, and each still has to pass
+     * the live test in tryStart before it is connected to.
+     */
     private fun candidates(store: Store, cur: Server): List<Server> =
-        store.load().filter { it.id != cur.id }
-            .sortedWith(compareBy({ if ((pings[it.id] ?: 0L) > 0) 0 else 1 }, { pings[it.id] ?: Long.MAX_VALUE }))
-            .take(5)
+        Failover.candidates(store.load(), cur.id, pings).take(5)
 
     /** @param requireOk only start when the test passes */
     private fun tryStart(store: Store, s: Server, requireOk: Boolean): Boolean {

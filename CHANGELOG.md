@@ -1,6 +1,14 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.0.0] - 2026-12-21
+### Changed
+- Android and Windows: redesigned interface with a central connection panel, visible Servers / Subscriptions / Diagnose / Settings navigation, clearer server cards, and a compact Add button beside the filters.
+- Windows: narrow windows now match the Android layout; wide windows keep the sidebar layout.
+- Ping results are green, servers auto-sort by lowest ping, and failover prefers the lowest-ping server whose name advertises more than 30 Mbps.
+- Subscription auto-update interval is configurable (Off, 1, 3, 4, 5, 6, 12 or 24 hours).
+- Android draws country flags in-app instead of relying on flag emoji support.
+
 ## [1.1.4] - 2026-12-20
 ### Fixed
 - Windows: the New server / Edit server dialog, the Core log and the Share link box scroll without a scrollbar, the same as the server list, with the same fade at the bottom edge to show there is more below.
