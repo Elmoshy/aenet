@@ -66,8 +66,10 @@ class EditActivity : AppCompatActivity() {
         text(root, "pin", "Pinned certificate SHA-256", base.pin)
         root.addView(Button(this).apply {
             text = "Read certificate from server"
+            setBackgroundResource(R.drawable.bg_btn_ghost); setTextColor(getColor(R.color.white))
+            isAllCaps = false
             setOnClickListener { fetchCert() }
-        })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
         text(root, "vcn", "Verify certificate by name (vcn)", base.vcn)
         swAuto = Switch(this).apply {
             text = "If the certificate check fails, pin the server certificate automatically"
@@ -87,8 +89,10 @@ class EditActivity : AppCompatActivity() {
 
         root.addView(Button(this).apply {
             text = "Save"
+            setBackgroundResource(R.drawable.bg_btn_white); setTextColor(getColor(R.color.bg))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD; isAllCaps = false
             setOnClickListener { save() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(20) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(24) })
 
         setContentView(ScrollView(this).apply { addView(root); setBackgroundColor(getColor(R.color.bg)); isFillViewport = true })
     }
@@ -96,10 +100,14 @@ class EditActivity : AppCompatActivity() {
     override fun onDestroy() { pool.shutdownNow(); super.onDestroy() }
 
     // ------------------------------------------------------------ form helpers
-    private fun title(t: String) = TextView(this).apply { text = t; textSize = 22f; setTextColor(getColor(R.color.white)) }
+    private fun title(t: String) = TextView(this).apply {
+        text = t; textSize = 22f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(getColor(R.color.white))
+    }
 
     private fun section(root: LinearLayout, t: String) = root.addView(TextView(this).apply {
-        text = t.uppercase(); textSize = 12f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(20), 0, dp(4))
+        text = t.uppercase(); textSize = 11.5f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        letterSpacing = 0.14f; setTextColor(getColor(R.color.faint)); setPadding(dp(4), dp(24), 0, dp(4))
     })
 
     private fun label(root: LinearLayout, t: String) = root.addView(TextView(this).apply {
@@ -110,6 +118,9 @@ class EditActivity : AppCompatActivity() {
         label(root, label)
         val et = EditText(this).apply {
             setText(value); setSingleLine(true); setTextColor(getColor(R.color.white))
+            setHintTextColor(getColor(R.color.grey))
+            setBackgroundResource(R.drawable.bg_input)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             if (number) inputType = InputType.TYPE_CLASS_NUMBER
             gravity = Gravity.START
         }

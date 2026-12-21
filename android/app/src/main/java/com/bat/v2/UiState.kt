@@ -1,0 +1,63 @@
+package com.bat.v2
+
+import com.bat.v2.core.Server
+
+/**
+ * Display-only state for the redesigned UI: what the certificate situation of a server is,
+ * and the small country badge shown on its card. Nothing here changes how a connection is
+ * made — an unverified certificate still passes exactly as before, the UI only says so.
+ */
+object CertUi {
+
+    class State(val short: String, val long: String, val colorRes: Int, val bgRes: Int, val iconRes: Int)
+
+    fun of(s: Server): State = when {
+        s.security == "reality" ->
+            State("Reality", "REALITY · no certificate check", R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+        s.security != "tls" ->
+            if (s.protocol == "ss")
+                State("Cipher", "Encrypted by the Shadowsocks cipher", R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+            else
+                State("No TLS", "No TLS encryption", R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+        s.pin.isNotBlank() ->
+            State("Pinned cert", "Certificate pinned", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        s.vcn.isNotBlank() ->
+            State("Verified by name", "Certificate verified by name", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        s.autoPin || Prefs.autoPin ->
+            State("Unverified cert · allowed", "Unverified certificate · allowed by your setting",
+                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+        else ->
+            State("Cert check on", "Certificate check on", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+    }
+}
+
+object ServerBadge {
+    /**
+     * Two-letter country code for the card badge, taken only from what the name itself says:
+     * a flag emoji (🇩🇪) or a leading code token ("DE Frankfurt", "[NL] Amsterdam").
+     * Returns null when the name carries no country — the badge is then hidden, never guessed.
+     */
+    fun code(name: String): String? {
+        // flag emoji = two regional-indicator symbols U+1F1E6..U+1F1FF
+        val cps = name.codePoints().toArray()
+        for (i in 0 until cps.size - 1) {
+            val a = cps[i]; val b = cps[i + 1]
+            if (a in 0x1F1E6..0x1F1FF && b in 0x1F1E6..0x1F1FF)
+                return "" + ('A' + (a - 0x1F1E6)) + ('A' + (b - 0x1F1E6))
+        }
+        val first = name.trim().trimStart('[', '(', '{').split(Regex("[\\s\\]})|·\\-–—/]+")).firstOrNull() ?: return null
+        return if (first.length == 2 && first.all { it in 'A'..'Z' }) first else null
+    }
+
+    /** the name without its flag emoji (the badge already shows the country) */
+    fun displayName(name: String): String {
+        if (code(name) == null) return name
+        val sb = StringBuilder()
+        var skip = 0
+        for (cp in name.codePoints().toArray()) {
+            if (cp in 0x1F1E6..0x1F1FF && skip < 2) { skip++; continue }
+            sb.appendCodePoint(cp)
+        }
+        return sb.toString().trim().ifBlank { name }
+    }
+}

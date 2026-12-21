@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.app.ProgressDialog
 import androidx.core.content.FileProvider
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -17,16 +18,22 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.animation.Animation
+import android.view.animation.LinearInterpolator
+import android.view.animation.RotateAnimation
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -43,24 +50,39 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dev.dev7.lib.v2ray.utils.V2rayConstants
 import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var store: Store
     private val servers = mutableListOf<Server>()
+    /** what the list shows right now (all servers, or favorites only) */
+    private val visible = mutableListOf<Server>()
     private val pool = Executors.newFixedThreadPool(4)
     private lateinit var adapter: ServerAdapter
 
     private lateinit var tvStatus: TextView
     private lateinit var tvSub: TextView
-    private lateinit var tvSpeed: TextView
     private lateinit var tvError: TextView
     private lateinit var imgPower: ImageView
+    private lateinit var imgPowerRing: ImageView
+    private var ringRunning = false
 
     private var connecting = false
     private var connectAttempt = 0
     private var listSig = Int.MIN_VALUE
+
+    // bottom navigation: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
+    private var tab = 0
+    private var favOnly = false
+    private val updatingSubs = mutableSetOf<String>()
+    private var diagRunning = false
+    private var diagSteps: List<Diagnose.Step> = emptyList()
+    private var diagVerdict: String? = null
+    private var diagForId: String? = null
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { reload() }
 
@@ -85,12 +107,16 @@ class MainActivity : AppCompatActivity() {
 
         tvStatus = findViewById(R.id.tvStatus)
         tvSub = findViewById(R.id.tvSub)
-        tvSpeed = findViewById(R.id.tvSpeed)
         tvError = findViewById(R.id.tvError)
         imgPower = findViewById(R.id.imgPower)
+        imgPowerRing = findViewById(R.id.imgPowerRing)
+        tab = savedInstanceState?.getInt("tab", 0) ?: 0
+        favOnly = savedInstanceState?.getBoolean("favOnly", false) ?: false
 
         servers.addAll(store.load().sortedByDescending { it.favorite })
-        adapter = ServerAdapter(servers, { store.selectedId }, Guard.pings,
+        adapter = ServerAdapter(visible, { store.selectedId },
+            { if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) Guard.currentId else null },
+            Guard.pings,
             onSelect = { store.selectedId = it.id; adapter.notifyDataSetChanged(); render() },
             onPing = { pingOne(it) },
             onShare = { shareServer(it) },
@@ -100,7 +126,7 @@ class MainActivity : AppCompatActivity() {
                 s.favorite = !s.favorite
                 servers.sortByDescending { it.favorite }
                 store.save(servers)
-                adapter.notifyDataSetChanged()
+                refreshList()
             })
         findViewById<RecyclerView>(R.id.rv).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
@@ -111,15 +137,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMore(it) }
-        findViewById<View>(R.id.btnClear).setOnClickListener {
-            if (servers.isNotEmpty()) {
-                AlertDialog.Builder(this).setTitle("Delete all servers")
-                    .setPositiveButton("Delete") { _, _ ->
-                        servers.clear(); store.save(servers); Guard.pings.clear(); adapter.notifyDataSetChanged(); render()
-                    }
-                    .setNegativeButton("Cancel", null).show()
+        findViewById<View>(R.id.filterAll).setOnClickListener { setFilter(false) }
+        findViewById<View>(R.id.filterFav).setOnClickListener { setFilter(true) }
+        findViewById<View>(R.id.navServers).setOnClickListener { showTab(0) }
+        findViewById<View>(R.id.navSubs).setOnClickListener { showTab(1) }
+        findViewById<View>(R.id.navDiag).setOnClickListener { showTab(2) }
+        findViewById<View>(R.id.navSettings).setOnClickListener { showTab(3) }
+        findViewById<View>(R.id.btnAddSub).setOnClickListener { addSubscription() }
+        findViewById<View>(R.id.btnUpdateSubs).setOnClickListener { updateSubs(null, silent = false) }
+        findViewById<View>(R.id.btnDiagRun).setOnClickListener { runDiagnose() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (tab != 0) showTab(0) else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
-        }
+        })
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -129,13 +160,24 @@ class MainActivity : AppCompatActivity() {
         val stale = store.loadSubs().filter { System.currentTimeMillis() - it.updated > 12 * 3600_000L }
         if (stale.isNotEmpty()) updateSubs(stale, silent = true)
 
+        refreshList()
+        showTab(tab)
         render()
         checkForUpdates(manual = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+        outState.putBoolean("favOnly", favOnly)
     }
 
     override fun onResume() {
         super.onResume()
         Guard.onChange = { runOnUiThread { render() } }
+        // settings may have changed on the full settings screen
+        if (tab == 3) buildSettings()
+        if (tab == 1) refreshSubsPage()
         render()
         continuePendingInstall()
     }
@@ -154,35 +196,143 @@ class MainActivity : AppCompatActivity() {
     private fun selected(): Server? =
         servers.firstOrNull { it.id == store.selectedId } ?: servers.firstOrNull()
 
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun bindCertChip(chipId: Int, iconId: Int, textId: Int, s: Server?, long: Boolean) {
+        val chip = findViewById<View>(chipId)
+        if (s == null) { chip.visibility = View.GONE; return }
+        val cert = CertUi.of(s)
+        chip.visibility = View.VISIBLE
+        chip.setBackgroundResource(cert.bgRes)
+        findViewById<ImageView>(iconId).apply {
+            setImageResource(cert.iconRes); setColorFilter(getColor(cert.colorRes))
+        }
+        findViewById<TextView>(textId).apply {
+            text = if (long) cert.long else cert.short
+            setTextColor(getColor(cert.colorRes))
+        }
+    }
+
     private fun render() {
         val s = selected()
         val st = Guard.state
         val white = getColor(R.color.white)
         val grey = getColor(R.color.grey)
+        val connected = st == V2rayConstants.CONNECTION_STATES.CONNECTED
+        val busy = st == V2rayConstants.CONNECTION_STATES.CONNECTING || connecting
         when {
-            st == V2rayConstants.CONNECTION_STATES.CONNECTED -> {
+            connected -> {
                 connecting = false
                 val bad = Guard.health == -1
                 tvStatus.text = if (bad) "Connected (no response)" else "Connected"
-                tvStatus.setTextColor(getColor(if (bad) R.color.warn else R.color.ok))
+                tvStatus.setTextColor(if (bad) getColor(R.color.warn) else white)
                 imgPower.setColorFilter(white)
             }
-            st == V2rayConstants.CONNECTION_STATES.CONNECTING || connecting -> {
-                tvStatus.text = "Connecting..."; tvStatus.setTextColor(getColor(R.color.warn)); imgPower.setColorFilter(getColor(R.color.warn))
+            busy -> {
+                tvStatus.text = "Connecting…"; tvStatus.setTextColor(white); imgPower.setColorFilter(white)
             }
             else -> {
                 tvStatus.text = "Disconnected"; tvStatus.setTextColor(grey); imgPower.setColorFilter(grey)
             }
         }
+        findViewById<View>(R.id.btnPower).apply {
+            setBackgroundResource(if (connected) R.drawable.bg_power_on else R.drawable.bg_power)
+            contentDescription = if (connected || busy) "Disconnect" else "Connect"
+        }
+        // spinning arc around the power button while connecting
+        if (busy && !connected) {
+            imgPowerRing.visibility = View.VISIBLE
+            if (!ringRunning) {
+                ringRunning = true
+                imgPowerRing.startAnimation(RotateAnimation(0f, 360f,
+                    Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f).apply {
+                    duration = 900; repeatCount = Animation.INFINITE; interpolator = LinearInterpolator()
+                })
+            }
+        } else {
+            ringRunning = false
+            imgPowerRing.clearAnimation()
+            imgPowerRing.visibility = View.GONE
+        }
         val p = s?.let { Guard.pings[it.id] }
-        tvSub.text = if (s == null) "No server" else s.name + (if (p != null && p > 0) "  ·  $p ms" else "")
-        if (st == V2rayConstants.CONNECTION_STATES.CONNECTED && Guard.duration.isNotEmpty()) {
-            tvSpeed.visibility = View.VISIBLE
-            tvSpeed.text = "↑ ${Guard.up}   ↓ ${Guard.down}   ·   ${Guard.duration}"
-        } else tvSpeed.visibility = View.GONE
-        // redraw the list only when something it shows changed (this function also runs every second for the speed line)
-        val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size
+        tvSub.text = when {
+            s == null -> "No server selected. Tap + Add to bring one in."
+            connected -> "via ${ServerBadge.displayName(s.name)} · ${s.protocol.uppercase()} · ${s.network}/${s.security}"
+            busy -> "to ${ServerBadge.displayName(s.name)}"
+            else -> "Selected: ${ServerBadge.displayName(s.name)}"
+        }
+        val metrics = findViewById<View>(R.id.metricsRow)
+        if (connected) {
+            metrics.visibility = View.VISIBLE
+            findViewById<TextView>(R.id.tvDown).text = "↓ " + Guard.down.ifBlank { "—" }
+            findViewById<TextView>(R.id.tvUp).text = "↑ " + Guard.up.ifBlank { "—" }
+            findViewById<TextView>(R.id.tvDuration).text = Guard.duration.ifBlank { "—" }
+            findViewById<TextView>(R.id.tvPingMetric).text =
+                if (p != null && p > 0) "$p ms" else "- ms"
+        } else metrics.visibility = View.GONE
+        bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, long = true)
+        if (tab == 2) renderDiagHeader(s)
+        // redraw the list only when something it shows changed (this function also runs every second for the metrics)
+        val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size * 7 +
+            (Guard.currentId?.hashCode() ?: 0) + st.ordinal * 131 + if (Prefs.autoPin) 1 else 0
         if (sig != listSig) { listSig = sig; adapter.notifyDataSetChanged() }
+    }
+
+    // ---------------------------------------------------------------- navigation
+    private fun showTab(t: Int) {
+        tab = t
+        findViewById<View>(R.id.pageServers).visibility = if (t == 0) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.pageSubs).visibility = if (t == 1) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.pageDiag).visibility = if (t == 2) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.pageSettings).visibility = if (t == 3) View.VISIBLE else View.GONE
+        val navs = listOf(
+            Triple(R.id.navServersIcon, R.id.navServersText, 0),
+            Triple(R.id.navSubsIcon, R.id.navSubsText, 1),
+            Triple(R.id.navDiagIcon, R.id.navDiagText, 2),
+            Triple(R.id.navSettingsIcon, R.id.navSettingsText, 3)
+        )
+        for ((iconId, textId, i) in navs) {
+            val c = getColor(if (i == t) R.color.white else R.color.grey)
+            findViewById<ImageView>(iconId).setColorFilter(c)
+            findViewById<TextView>(textId).setTextColor(c)
+        }
+        when (t) {
+            1 -> refreshSubsPage()
+            2 -> renderDiag()
+            3 -> buildSettings()
+        }
+        render()
+    }
+
+    private fun setFilter(fav: Boolean) {
+        if (favOnly == fav) return
+        favOnly = fav
+        refreshList()
+    }
+
+    /** rebuild the visible list (filter), the count, the filter pill and the empty state */
+    private fun refreshList() {
+        visible.clear()
+        visible.addAll(if (favOnly) servers.filter { it.favorite } else servers)
+        listSig = Int.MIN_VALUE
+        adapter.notifyDataSetChanged()
+        findViewById<TextView>(R.id.tvCount).text = servers.size.toString()
+        findViewById<TextView>(R.id.filterAll).apply {
+            setBackgroundResource(if (favOnly) 0 else R.drawable.bg_filter_on)
+            setTextColor(getColor(if (favOnly) R.color.grey else R.color.bg))
+        }
+        findViewById<TextView>(R.id.filterFav).apply {
+            setBackgroundResource(if (favOnly) R.drawable.bg_filter_on else 0)
+            setTextColor(getColor(if (favOnly) R.color.bg else R.color.grey))
+        }
+        findViewById<TextView>(R.id.tvEmpty).apply {
+            visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+            text = when {
+                servers.isEmpty() -> "No servers here yet.\nTap + Add to bring one in."
+                favOnly -> "No favorites yet.\nTap the star on a server to keep it here."
+                else -> ""
+            }
+        }
     }
 
     private fun showError(msg: String?) {
@@ -192,7 +342,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun reload() {
         servers.clear(); servers.addAll(store.load().sortedByDescending { it.favorite })
-        listSig = Int.MIN_VALUE     // names or fields may have changed even when the count did not
+        refreshList()     // names or fields may have changed even when the count did not
+        if (tab == 1) refreshSubsPage()
         render()
     }
 
@@ -244,7 +395,7 @@ class MainActivity : AppCompatActivity() {
     private fun pingOne(s: Server) {
         showError(null)
         Guard.pings[s.id] = -2L
-        val i0 = servers.indexOfFirst { it.id == s.id }
+        val i0 = visible.indexOfFirst { it.id == s.id }
         if (i0 >= 0) adapter.notifyItemChanged(i0)
         pool.execute {
             var changed = false
@@ -257,7 +408,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 if (changed) reload()
-                val i = servers.indexOfFirst { it.id == s.id }
+                val i = visible.indexOfFirst { it.id == s.id }
                 if (i >= 0) adapter.notifyItemChanged(i)
                 render()
                 if (err != null && s.id == selected()?.id) showError(err)
@@ -314,28 +465,35 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- more menu
     private fun showMore(anchor: View) {
         val items = listOf(
-            "Diagnose selected server", "Core log", "Update subscriptions", "Add subscription",
-            "Manage subscriptions", "Apps that bypass the VPN", "Settings", "About", "Check for updates"
+            "Core log", "Apps that bypass the VPN", "Delete all servers", "About", "Check for updates"
         )
         val m = PopupMenu(this, anchor)
         items.forEachIndexed { i, t -> m.menu.add(0, i, i, t) }
         m.setOnMenuItemClickListener {
             when (it.itemId) {
-                0 -> diagnose()
-                1 -> showLog()
-                2 -> updateSubs(null, silent = false)
-                3 -> addSubscription()
-                4 -> manageSubs()
-                5 -> pickBypassApps()
-                6 -> showSettings()
-                7 -> showText("About", getString(R.string.app_name) + "\ncore: ${Engine.coreVersion()}\n\nTrojan, VLESS, VMess and Shadowsocks over the xray core.")
-                8 -> checkForUpdates(manual = true)
+                0 -> showLog()
+                1 -> pickBypassApps()
+                2 -> confirmDeleteAll()
+                3 -> showAbout()
+                4 -> checkForUpdates(manual = true)
             }
             true
         }
         m.show()
     }
 
+    private fun showAbout() = showText("About",
+        getString(R.string.app_name) + "\ncore: ${Engine.coreVersion()}\n\nTrojan, VLESS, VMess and Shadowsocks over the xray core.")
+
+    private fun confirmDeleteAll() {
+        if (servers.isEmpty()) { toast("No servers to delete"); return }
+        AlertDialog.Builder(this).setTitle("Delete all servers")
+            .setMessage("All ${servers.size} servers and their favorites will be removed. Subscriptions stay.")
+            .setPositiveButton("Delete") { _, _ ->
+                servers.clear(); store.save(servers); Guard.pings.clear(); refreshList(); render()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
 
     // ---------------------------------------------------------------- updates
     private fun checkForUpdates(manual: Boolean) {
@@ -463,12 +621,99 @@ class MainActivity : AppCompatActivity() {
         installDownloadedApk(file)
     }
 
-    private fun diagnose() {
+    private fun renderDiagHeader(s: Server?) {
+        findViewById<TextView>(R.id.tvDiagSub).text = if (s == null)
+            "No server selected. Add one on the Servers tab first."
+        else "Checking ${ServerBadge.displayName(s.name)} · ${s.address}:${s.port}"
+        bindCertChip(R.id.diagCertChip, R.id.imgDiagCert, R.id.tvDiagCert, s, long = true)
+    }
+
+    private fun renderDiag() {
+        val s = selected()
+        renderDiagHeader(s)
+        val box = findViewById<LinearLayout>(R.id.diagSteps)
+        box.removeAllViews()
+        val names = listOf("DNS" to "DNS resolution", "TCP" to "TCP connection",
+            "TLS" to "TLS certificate", "Tunnel" to "Through the proxy")
+        val steps = if (diagForId == s?.id) diagSteps else emptyList()
+        for ((key, title) in names) {
+            val step = steps.firstOrNull { it.name == key }
+            if (box.childCount > 0) box.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
+                    marginStart = dp(16); marginEnd = dp(16)
+                })
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
+            val (bg, icon, tint) = when {
+                step == null && diagRunning -> Triple(R.drawable.bg_step_idle, R.drawable.ic_refresh, R.color.white)
+                step == null -> Triple(R.drawable.bg_step_idle, R.drawable.ic_dot, R.color.faint)
+                step.certBad -> Triple(R.drawable.bg_step_warn, R.drawable.ic_shield_alert, R.color.warn)
+                step.ok == true -> Triple(R.drawable.bg_step_ok, R.drawable.ic_check, R.color.ok)
+                step.ok == false -> Triple(R.drawable.bg_step_err, R.drawable.ic_close, R.color.err)
+                else -> Triple(R.drawable.bg_step_idle, R.drawable.ic_dot, R.color.faint)
+            }
+            row.addView(ImageView(this).apply {
+                setImageResource(icon); setColorFilter(getColor(tint)); setBackgroundResource(bg)
+                scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(5), dp(5), dp(5), dp(5))
+                if (step == null && diagRunning) startAnimation(RotateAnimation(0f, 360f,
+                    Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f).apply {
+                    duration = 900; repeatCount = Animation.INFINITE; interpolator = LinearInterpolator()
+                })
+            }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(13), 0, 0, 0)
+            }
+            texts.addView(TextView(this).apply {
+                text = title; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.white))
+            })
+            texts.addView(TextView(this).apply {
+                text = when {
+                    step != null -> step.detail
+                    diagRunning -> "Checking…"
+                    else -> "Waiting"
+                }
+                textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(2), 0, 0)
+                if (key == "TLS" && step != null) typeface = Typeface.MONOSPACE
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(row)
+        }
+        val verdict = if (diagForId == s?.id) diagVerdict else null
+        val vbox = findViewById<View>(R.id.verdictBox)
+        if (verdict == null) vbox.visibility = View.GONE else {
+            vbox.visibility = View.VISIBLE
+            val tunnelOk = steps.firstOrNull { it.name == "Tunnel" }?.ok == true
+            val certBad = steps.any { it.certBad }
+            val (vbg, vcolor, vtitle) = when {
+                tunnelOk && certBad -> Triple(R.drawable.bg_verdict_warn, R.color.warn, "Works — certificate unverified")
+                tunnelOk -> Triple(R.drawable.bg_verdict_ok, R.color.ok, "All good")
+                else -> Triple(R.drawable.bg_verdict_err, R.color.err, "Needs attention")
+            }
+            vbox.setBackgroundResource(vbg)
+            findViewById<TextView>(R.id.tvVerdictTitle).apply { text = vtitle; setTextColor(getColor(vcolor)) }
+            findViewById<TextView>(R.id.tvVerdictBody).text = verdict
+        }
+        findViewById<TextView>(R.id.btnDiagRun).apply {
+            text = if (diagRunning) "Running…" else "Run diagnostics"
+            isEnabled = !diagRunning
+            alpha = if (diagRunning) 0.55f else 1f
+        }
+    }
+
+    private fun runDiagnose() {
         val s = selected() ?: run { toast("Add a server first"); return }
-        val dlg = AlertDialog.Builder(this).setTitle("Diagnosing...")
-            .setMessage("DNS, TCP, TLS and the tunnel test. This takes a few seconds.").setCancelable(false).show()
+        if (diagRunning) return
+        diagRunning = true
+        diagForId = s.id
+        diagSteps = emptyList()
+        diagVerdict = null
+        renderDiag()
         pool.execute {
-            val steps = Diagnose.run(s) {
+            val steps = Diagnose.run(s, onStep = { partial ->
+                runOnUiThread { if (!isDestroyed) { diagSteps = partial; if (tab == 2) renderDiag() } }
+            }) {
                 try {
                     val r = Engine.prepare(store, s)
                     if (r.error == null) true to "${r.delay} ms through the proxy" else false to r.error
@@ -477,8 +722,10 @@ class MainActivity : AppCompatActivity() {
             val verdict = Diagnose.verdict(steps)
             AppLog.add("diagnose ${s.name}: $verdict")
             runOnUiThread {
-                dlg.dismiss()
-                if (!isDestroyed) showText("Diagnosis: ${s.name}", verdict + "\n\n" + Diagnose.format(steps))
+                diagRunning = false
+                diagSteps = steps
+                diagVerdict = verdict
+                if (!isDestroyed) { reload(); if (tab == 2) renderDiag() }
             }
         }
     }
@@ -554,6 +801,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateSubs(only: List<Subscription>?, silent: Boolean) {
         val subs = only ?: store.loadSubs()
         if (subs.isEmpty()) { if (!silent) toast("No subscriptions yet"); return }
+        updatingSubs.addAll(subs.map { it.id })
+        if (tab == 1) refreshSubsPage()
         if (!silent) toast("Updating...")
         pool.execute {
             var count = 0
@@ -574,32 +823,189 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             runOnUiThread {
+                updatingSubs.removeAll(subs.map { it.id }.toSet())
                 if (isDestroyed) return@runOnUiThread
                 reload()
+                if (tab == 1) refreshSubsPage()
                 if (!silent || errors > 0) toast("Updated $count servers" + if (errors > 0) ", $errors failed (see the log)" else "")
             }
         }
     }
 
-    private fun manageSubs() {
+    private fun relativeTime(ts: Long): String {
+        if (ts <= 0) return "never"
+        val mins = (System.currentTimeMillis() - ts) / 60_000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "$mins min ago"
+            mins < 24 * 60 -> "${mins / 60} h ago"
+            mins < 7 * 24 * 60 -> "${mins / (24 * 60)} d ago"
+            else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
+        }
+    }
+
+    /** one card per subscription: name, host, server count, last update, Update and Delete */
+    private fun refreshSubsPage() {
+        val box = findViewById<LinearLayout>(R.id.subsList)
+        box.removeAllViews()
         val subs = store.loadSubs()
-        if (subs.isEmpty()) { toast("No subscriptions yet"); return }
-        val names = subs.map { sb -> sb.name + "  (" + servers.count { it.sub == sb.id } + ")" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Subscriptions (tap to delete)")
-            .setItems(names) { _, i ->
-                val sb = subs[i]
-                AlertDialog.Builder(this).setTitle("Delete \"${sb.name}\"").setMessage("Its servers are removed too.")
-                    .setPositiveButton("Delete") { _, _ ->
-                        store.saveSubs(store.loadSubs().filter { it.id != sb.id })
-                        store.update { l -> l.filter { it.sub != sb.id } }
-                        reload()
-                    }.setNegativeButton("Cancel", null).show()
-            }.setNegativeButton("Close", null).show()
+        findViewById<View>(R.id.btnUpdateSubs).visibility = if (subs.isEmpty()) View.GONE else View.VISIBLE
+        if (subs.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "No subscriptions yet.\nAdd one and its servers will keep themselves updated."
+                gravity = Gravity.CENTER; textSize = 14f; setTextColor(getColor(R.color.grey))
+                setBackgroundResource(R.drawable.bg_empty)
+                setPadding(dp(20), dp(30), dp(20), dp(30))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(12) })
+            return
+        }
+        for (sb in subs) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_subs); setColorFilter(getColor(R.color.grey2))
+            }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            top.addView(TextView(this).apply {
+                text = sb.name; textSize = 15.5f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.white)); maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(8), 0)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val busy = sb.id in updatingSubs
+            top.addView(TextView(this).apply {
+                text = if (busy) "Updating…" else "Update"
+                textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(if (busy) R.color.grey else R.color.white))
+                setBackgroundResource(R.drawable.bg_btn_ghost)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                isClickable = !busy; isFocusable = !busy
+                if (!busy) setOnClickListener { updateSubs(listOf(sb), silent = false) }
+            })
+            top.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_delete); setColorFilter(getColor(R.color.grey2))
+                setBackgroundResource(0); contentDescription = "Delete subscription"
+                scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(9), dp(9), dp(9), dp(9))
+                setOnClickListener { confirmDeleteSub(sb) }
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            card.addView(top)
+            val host = try { URI(sb.url).host ?: sb.url } catch (e: Exception) { sb.url }
+            card.addView(TextView(this).apply {
+                text = "$host · ${servers.count { it.sub == sb.id }} servers\nLast updated: ${relativeTime(sb.updated)}"
+                textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(8), 0, 0)
+            })
+            box.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(12) })
+        }
+    }
+
+    private fun confirmDeleteSub(sb: Subscription) {
+        AlertDialog.Builder(this).setTitle("Delete \"${sb.name}\"").setMessage("Its servers are removed too.")
+            .setPositiveButton("Delete") { _, _ ->
+                store.saveSubs(store.loadSubs().filter { it.id != sb.id })
+                store.update { l -> l.filter { it.sub != sb.id } }
+                reload()
+                if (tab == 1) refreshSubsPage()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    // ---------------------------------------------------------------- settings page
+    private fun settingsSection(root: LinearLayout, title: String): LinearLayout {
+        root.addView(TextView(this).apply {
+            text = title.uppercase(); textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.14f; setTextColor(getColor(R.color.faint))
+            setPadding(dp(4), dp(22), 0, dp(9))
+        })
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.bg_card)
+        }
+        root.addView(card, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        return card
+    }
+
+    private fun settingsRow(card: LinearLayout, title: String, sub: String,
+                            trailing: View? = null, onClick: (() -> Unit)? = null) {
+        if (card.childCount > 0) card.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.white))
+        })
+        if (sub.isNotEmpty()) texts.addView(TextView(this).apply {
+            text = sub; textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(3), 0, 0)
+        })
+        line.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (trailing != null) line.addView(trailing, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(14) })
+        if (onClick != null) { line.isClickable = true; line.isFocusable = true; line.setOnClickListener { onClick() } }
+        card.addView(line, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun settingsSwitch(card: LinearLayout, title: String, sub: String,
+                               get: () -> Boolean, set: (Boolean) -> Unit) {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val sw = SwitchCompat(this).apply {
+            isChecked = get()
+            thumbTintList = ColorStateList(states, intArrayOf(getColor(R.color.bg), getColor(R.color.grey)))
+            trackTintList = ColorStateList(states, intArrayOf(getColor(R.color.white), getColor(R.color.stroke)))
+            setOnCheckedChangeListener { _, v -> set(v); render() }
+        }
+        settingsRow(card, title, sub, sw) { sw.toggle() }
+    }
+
+    /** the settings tab: the everyday switches here, DNS/battery/kill switch on the full screen */
+    private fun buildSettings() {
+        val root = findViewById<LinearLayout>(R.id.settingsList)
+        root.removeAllViews()
+        var c = settingsSection(root, "Connection")
+        settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
+            { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
+        settingsSwitch(c, "Switch server automatically", "Move to the best other server when restarting does not help",
+            { Prefs.autoFailover }) { Prefs.autoFailover = it }
+        settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",
+            { Prefs.detailedLog }) { Prefs.detailedLog = it }
+
+        c = settingsSection(root, "Certificates")
+        settingsRow(c, "Unverified certificates",
+            "Connections always pass, even when a certificate cannot be verified. ÆNET shows the state on the server card and in Diagnostics, and never blocks the connection.")
+        settingsSwitch(c, "Pin certificates automatically",
+            "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents",
+            { Prefs.autoPin }) { Prefs.autoPin = it }
+
+        c = settingsSection(root, "Keep alive")
+        settingsSwitch(c, "Never give up", "Keep restarting and switching servers instead of stopping after a few failures",
+            { Prefs.keepAlive }) { Prefs.keepAlive = it }
+        settingsSwitch(c, "Start after reboot", "Reconnect to the last server when the phone restarts",
+            { Prefs.startOnBoot }) { Prefs.startOnBoot = it }
+
+        c = settingsSection(root, "More")
+        settingsRow(c, "DNS, battery & kill switch",
+            "DNS ${Prefs.dnsPrimary}" + (if (Prefs.dnsSecondary.isNotEmpty()) " / ${Prefs.dnsSecondary}" else "") +
+                " · battery optimization · always-on VPN") { showSettings() }
+        settingsRow(c, "Apps that bypass the VPN", "Chosen apps skip the tunnel") { pickBypassApps() }
+        settingsRow(c, "Core log", "Latest app and core messages") { showLog() }
+        settingsRow(c, "Check for updates", "ÆNET ${try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }}") {
+            checkForUpdates(manual = true)
+        }
+        settingsRow(c, "About", "Version and core") { showAbout() }
     }
 
     // ---------------------------------------------------------------- add / edit / delete
     private fun showAddMenu() {
-        val items = arrayOf("Paste from clipboard", "Type a link", "Scan QR", "Import file", "New empty server")
+        val items = arrayOf("Paste from clipboard", "Type a link", "Scan QR", "Import file", "New empty server", "Add subscription")
         AlertDialog.Builder(this).setItems(items) { _, which ->
             when (which) {
                 0 -> {
@@ -617,6 +1023,7 @@ class MainActivity : AppCompatActivity() {
                     .setBeepEnabled(false).setOrientationLocked(false).setPrompt("Scan server QR"))
                 3 -> filePicker.launch("*/*")
                 4 -> openEdit(null)
+                5 -> addSubscription()
             }
         }.show()
     }
@@ -633,6 +1040,7 @@ class MainActivity : AppCompatActivity() {
             servers.sortByDescending { it.favorite }
             store.save(servers)
             if (store.selectedId == null) store.selectedId = r.servers.first().id
+            refreshList()
             render()
         }
         toast("Added ${r.servers.size}" + if (r.failed.isNotEmpty()) ", failed ${r.failed.size}" else "")
@@ -646,7 +1054,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDelete(s: Server) {
         AlertDialog.Builder(this).setTitle("Delete \"${s.name}\"")
             .setPositiveButton("Delete") { _, _ ->
-                servers.removeAll { it.id == s.id }; store.save(servers); Guard.pings.remove(s.id); render()
+                servers.removeAll { it.id == s.id }; store.save(servers); Guard.pings.remove(s.id); refreshList(); render()
             }.setNegativeButton("Cancel", null).show()
     }
 

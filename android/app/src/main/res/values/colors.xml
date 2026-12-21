@@ -4,10 +4,24 @@
     <color name="bg">#000000</color>
     <color name="card">#0B0B0B</color>
     <color name="card_selected">#161616</color>
+    <color name="panel_top">#101010</color>
+    <color name="nav_bg">#0A0A0A</color>
+    <color name="badge_bg">#141414</color>
     <color name="stroke">#262626</color>
+    <color name="stroke2">#333333</color>
+    <color name="divider">#1E1E1E</color>
     <color name="white">#FFFFFF</color>
     <color name="grey">#8A8A8A</color>
+    <color name="grey2">#BDBDBD</color>
+    <color name="faint">#6F6F6F</color>
     <color name="ok">#2ECC71</color>
     <color name="warn">#FFB300</color>
     <color name="err">#FF5252</color>
+    <!-- tinted fills/strokes for the state chips (ok/warn/err at low alpha) -->
+    <color name="ok_tint">#142ECC71</color>
+    <color name="ok_stroke">#662ECC71</color>
+    <color name="warn_tint">#14FFB300</color>
+    <color name="warn_stroke">#73FFB300</color>
+    <color name="err_tint">#14FF5252</color>
+    <color name="err_stroke">#73FF5252</color>
 </resources>

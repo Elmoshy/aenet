@@ -87,8 +87,9 @@ class SettingsActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ building blocks
     private fun section(title: String): LinearLayout {
         root.addView(TextView(this).apply {
-            text = title; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.grey))
-            setPadding(px(4), px(24), 0, px(8))
+            text = title.uppercase(); textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.14f; setTextColor(getColor(R.color.faint))
+            setPadding(px(4), px(24), 0, px(9))
         })
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.bg_card) }
         root.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

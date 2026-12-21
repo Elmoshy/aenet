@@ -1,7 +1,7 @@
 <Window x:Class="BatV2.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ÆNET" Width="460" Height="720" MinWidth="360" MinHeight="560"
+        Title="ÆNET — Servers" Width="1080" Height="760" MinWidth="380" MinHeight="560"
         Background="#000000" Icon="icon.ico" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI">
     <Window.Resources>
@@ -39,24 +39,28 @@
             <Setter Property="FontSize" Value="15" />
         </Style>
 
-        <!-- white pill, used by Add and Disconnect in the wide layout -->
+        <!-- white pill: Add, Connect -->
         <Style x:Key="PillLight" TargetType="Button">
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Padding" Value="22,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="White" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="b" Background="White" CornerRadius="21" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="#E4E4E4" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="b" Property="Background" Value="#3A3A3A" />
+                                <Setter Property="Foreground" Value="#8A8A8A" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -64,30 +68,112 @@
             </Setter>
         </Style>
 
-        <!-- outlined pill, used by Share in the wide layout -->
+        <!-- outlined pill: Ping all, Update, secondary actions -->
         <Style x:Key="PillGhost" TargetType="Button">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="16,0" />
-            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="18,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="Transparent" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="17" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="b" Background="Transparent" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="19" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="#161616" />
+                                <Setter TargetName="b" Property="BorderBrush" Value="#3A3A3A" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#555555" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- sidebar / compact navigation; the code paints the active item -->
+        <Style x:Key="NavBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="#A8A8A8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="12,11" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="11" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#141414" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- All / Favorites segmented filter; the code paints the active side -->
+        <Style x:Key="SegBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="#8A8A8A" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style x:Key="PageSub" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#8A8A8A" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,18" />
+        </Style>
+        <Style x:Key="SecLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#6F6F6F" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="4,20,0,9" />
+        </Style>
+        <Style x:Key="GroupCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Card}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Stroke}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="16,6" />
+        </Style>
+        <Style x:Key="SetCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,10,0,10" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
 
         <!-- wide layout only: two cards per row -->
@@ -96,13 +182,12 @@
         </ItemsPanelTemplate>
 
         <Style x:Key="NodeList" TargetType="ListBox">
-            <Setter Property="Margin" Value="0,16,0,0" />
+            <Setter Property="Margin" Value="0,4,0,0" />
             <Setter Property="Padding" Value="0,0,0,88" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                     <Setter Property="ItemsPanel" Value="{StaticResource TwoColumn}" />
-                    <Setter Property="Margin" Value="0,0,0,0" />
-                    <Setter Property="Padding" Value="0,0,0,0" />
+                    <Setter Property="Padding" Value="0,0,0,10" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -114,10 +199,13 @@
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="card" Background="{StaticResource Card}"
                                 BorderBrush="{StaticResource Stroke}" BorderThickness="1.5"
-                                CornerRadius="12" Padding="14">
+                                CornerRadius="16" Padding="15,14,15,12">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="card" Property="BorderBrush" Value="#3A3A3A" />
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="card" Property="Background" Value="{StaticResource CardSel}" />
                                 <Setter TargetName="card" Property="BorderBrush" Value="#FFFFFF" />
@@ -129,183 +217,500 @@
             <EventSetter Event="PreviewMouseRightButtonDown" Handler="Item_Right" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                    <Setter Property="Margin" Value="0,0,14,14" />
+                    <Setter Property="Margin" Value="0,0,13,13" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
     </Window.Resources>
 
     <Grid>
-    <Grid x:Name="Body" Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <Grid Grid.Row="0" Height="48">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="ÆNET" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" ToolTip="Ping all" Click="PingAll_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Delete all" Click="DeleteAll_Click" />
-                <Button Style="{StaticResource IconBtn}" Content="&#xE712;" ToolTip="More" Click="More_Click" />
-            </StackPanel>
-        </Grid>
-
-        <!-- small window: the power button and the status, unchanged -->
-        <StackPanel x:Name="SmallHead" Grid.Row="1" HorizontalAlignment="Center">
-            <Border x:Name="Power" Width="140" Height="140" CornerRadius="70" Margin="0,24,0,0"
-                    Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
-                    Cursor="Hand" MouseLeftButtonUp="Power_Up">
-                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="56"
-                           Foreground="#8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="22"
-                       HorizontalAlignment="Center" Margin="0,16,0,0" />
-            <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="14" HorizontalAlignment="Center" Margin="0,4,0,0" />
-            <TextBlock x:Name="ErrText" Foreground="#FF5252" FontSize="12" TextWrapping="Wrap" MaxWidth="360"
-                       TextAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed" />
-        </StackPanel>
-
-        <!-- wide window: list header with the node count and Add -->
-        <Grid x:Name="ListHead" Grid.Row="2" Visibility="Collapsed" Height="36" Margin="0,16,0,10">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="NODES" FontSize="11" FontWeight="Bold" Foreground="#6F6F6F" VerticalAlignment="Center" />
-                <TextBlock x:Name="NodeCount" Text="0" FontSize="11" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
-            </StackPanel>
-            <Button x:Name="AddWide" Content="+  Add" HorizontalAlignment="Right" Style="{StaticResource PillLight}" Click="AddWide_Click" />
-        </Grid>
-
-        <Grid Grid.Row="3">
-            <ListBox x:Name="Lb" Style="{StaticResource NodeList}" MouseDoubleClick="Lb_DoubleClick"
-                     Background="Transparent" BorderThickness="0"
-                     HorizontalContentAlignment="Stretch"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     ScrollViewer.VerticalScrollBarVisibility="Hidden">
-                <ListBox.ContextMenu>
-                    <ContextMenu Background="#0B0B0B" Foreground="White">
-                        <MenuItem Header="Edit" Click="Edit_Click" />
-                        <MenuItem Header="Ping" Click="PingOne_Click" />
-                        <MenuItem Header="Share (link / QR)" Click="Share_Click" />
-                        <MenuItem Header="Pin certificate now" Click="Pin_Click" />
-                        <MenuItem Header="Delete" Click="Delete_Click" />
-                    </ContextMenu>
-                </ListBox.ContextMenu>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
-                                            BorderThickness="1" CornerRadius="6" Height="21" MinWidth="36" Padding="6,0"
-                                            Margin="0,0,8,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
-                                        <TextBlock Text="{Binding CountryCode}" FontSize="10" FontWeight="Bold" Foreground="#F4F4F4"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold"
-                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </Grid>
-                                <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
-                                        FontFamily="Segoe UI Symbol" FontSize="22" Width="34" Height="32"
-                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                        ToolTip="Toggle favorite" PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown" Click="Favorite_Click" />
-                                <TextBlock Grid.Column="2" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
-                                           FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
-                            </Grid>
-                            <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Style.Triggers>
-                                            <!-- in the wide layout the row buttons only show on the selected card; the detail is on screen -->
-                                            <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
-                                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </MultiDataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <Button Style="{StaticResource RowBtn}" Content="&#xE945;" ToolTip="Ping" Click="RowPing_Click" />
-                                <Button Style="{StaticResource RowBtn}" Content="&#xE72D;" ToolTip="Share" Click="RowShare_Click" />
-                                <Button Style="{StaticResource RowBtn}" Content="&#xE70F;" ToolTip="Edit" Click="RowEdit_Click" />
-                                <Button Style="{StaticResource RowBtn}" Content="&#xE74D;" ToolTip="Delete" Click="RowDelete_Click" />
-                            </StackPanel>
+        <!-- ============ sidebar (wide window) ============ -->
+        <Border x:Name="Rail" Grid.Column="0" Width="216" Background="#070707"
+                BorderBrush="#1C1C1C" BorderThickness="0,0,1,0" Visibility="Collapsed">
+            <Grid Margin="12,18,12,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Margin="12,0,0,16">
+                    <TextBlock Text="ÆNET" Foreground="White" FontSize="21" FontWeight="Bold" />
+                    <TextBlock Text="WINDOWS" Foreground="#6F6F6F" FontSize="10.5" FontWeight="SemiBold" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Row="1">
+                    <Button x:Name="NavServers" Style="{StaticResource NavBtn}" Tag="servers" Click="Nav_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE705;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Servers" Margin="12,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Background="#222222" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+                                <TextBlock x:Name="NavServerCount" Text="0" FontSize="11" Foreground="#CFCFCF" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="NavSubs" Style="{StaticResource NavBtn}" Tag="subs" Click="Nav_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Subscriptions" Margin="12,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Background="#222222" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+                                <TextBlock x:Name="NavSubCount" Text="0" FontSize="11" Foreground="#CFCFCF" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="NavDiag" Style="{StaticResource NavBtn}" Tag="diag" Click="Nav_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Diagnostics" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="NavSettings" Style="{StaticResource NavBtn}" Tag="settings" Click="Nav_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Settings" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+                <!-- certificate state of the selected server: shown, never enforced -->
+                <Border Grid.Row="3" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
+                        BorderThickness="1.5" CornerRadius="14" Padding="13">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="CertBoxIcon" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                       Foreground="#8A8A8A" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CertBoxTitle" Text="No server selected" Foreground="White" FontSize="12.5"
+                                       FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                        <TextBlock x:Name="CertBoxText" Text="Add a server to see its certificate state here."
+                                   Foreground="#8A8A8A" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
 
-            <!-- the list has no scrollbar; this fade is the only sign that there is more below -->
-            <Border x:Name="Fade" Height="40" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#00000000" Offset="0" />
-                        <GradientStop Color="#FF000000" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-        </Grid>
+        <!-- ============ main column ============ -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <!-- wide window: the connection strip across the top -->
-        <Border x:Name="Hero" Grid.Row="1" Visibility="Collapsed" Margin="0,12,0,0"
-                Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="14" Padding="20,18">
-            <Grid>
+            <!-- narrow window header -->
+            <Grid x:Name="NarrowHead" Grid.Row="0" Height="48" Margin="16,8,6,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Width="96" Height="96" CornerRadius="48" Background="{StaticResource Card}" BorderThickness="3"
-                        BorderBrush="{Binding BorderBrush, ElementName=Power}" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Text, ElementName=PowerIcon}" FontFamily="Segoe MDL2 Assets" FontSize="36"
-                               Foreground="{Binding Foreground, ElementName=PowerIcon}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" Margin="20,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Text, ElementName=Status}" Foreground="{Binding Foreground, ElementName=Status}"
-                               FontSize="26" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Text, ElementName=SubText}" Foreground="#8A8A8A" FontSize="13"
-                               Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border BorderBrush="#1E3A28" BorderThickness="1.5" Background="#0E1A12" CornerRadius="11"
-                            Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SelectedItem.Ping, ElementName=Lb}" FontSize="13" FontWeight="Bold"
-                                   Foreground="{Binding SelectedItem.PingBrush, ElementName=Lb}" />
-                    </Border>
-                    <Button Content="Share" Style="{StaticResource PillGhost}" Click="Share_Click" />
-                    <Button x:Name="HeroPower" Content="Connect" Style="{StaticResource PillLight}" Height="34" Click="HeroPower_Click" />
+                <TextBlock Text="ÆNET" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" ToolTip="Ping all" Click="PingAll_Click" />
+                    <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Delete all" Click="DeleteAll_Click" />
+                    <Button Style="{StaticResource IconBtn}" Content="&#xE712;" ToolTip="More" Click="More_Click" />
                 </StackPanel>
             </Grid>
-        </Border>
-    </Grid>
 
-    <Border x:Name="Fab" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Height="56" CornerRadius="28"
-            Background="White" Cursor="Hand" Padding="18,0,22,0" MouseLeftButtonUp="Fab_Up">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="Black" VerticalAlignment="Center" />
-            <TextBlock Text="Add" Foreground="Black" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
-        </StackPanel>
-    </Border>
+            <!-- narrow window navigation -->
+            <Grid x:Name="NarrowNav" Grid.Row="1" Margin="12,2,12,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="NNavServers" Grid.Column="0" Style="{StaticResource NavBtn}" Tag="servers" Click="Nav_Click" Content="Servers" HorizontalContentAlignment="Center" FontSize="13" Padding="4,9" />
+                <Button x:Name="NNavSubs" Grid.Column="1" Style="{StaticResource NavBtn}" Tag="subs" Click="Nav_Click" Content="Subscriptions" HorizontalContentAlignment="Center" FontSize="13" Padding="4,9" />
+                <Button x:Name="NNavDiag" Grid.Column="2" Style="{StaticResource NavBtn}" Tag="diag" Click="Nav_Click" Content="Diagnostics" HorizontalContentAlignment="Center" FontSize="13" Padding="4,9" />
+                <Button x:Name="NNavSettings" Grid.Column="3" Style="{StaticResource NavBtn}" Tag="settings" Click="Nav_Click" Content="Settings" HorizontalContentAlignment="Center" FontSize="13" Padding="4,9" />
+            </Grid>
+
+            <Grid Grid.Row="2">
+                <!-- ============ servers page ============ -->
+                <Grid x:Name="ServersPage" Margin="22,20,9,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- narrow: connection panel -->
+                    <Border x:Name="SmallHead" Grid.Row="0" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
+                            BorderThickness="1.5" CornerRadius="26" Padding="18,24,18,20">
+                        <StackPanel HorizontalAlignment="Center">
+                            <Border x:Name="Power" Width="140" Height="140" CornerRadius="70" HorizontalAlignment="Center"
+                                    Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
+                                    Cursor="Hand" MouseLeftButtonUp="Power_Up" ToolTip="Connect / disconnect">
+                                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="56"
+                                           Foreground="#8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="25" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Margin="0,18,0,0" />
+                            <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="13.5" HorizontalAlignment="Center"
+                                       Margin="0,5,0,0" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+                            <StackPanel x:Name="SmallMetrics" Orientation="Horizontal" HorizontalAlignment="Center"
+                                        Margin="0,14,0,0" Visibility="Collapsed">
+                                <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7" Margin="0,0,8,0">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SmallDurationText" Text="00:00" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <Border x:Name="SmallCertChip" BorderThickness="1.5" CornerRadius="12" Padding="12,4"
+                                    HorizontalAlignment="Center" Margin="0,14,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="SmallCertText" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock x:Name="ErrText" Foreground="#FF5252" FontSize="12.5" TextWrapping="Wrap" MaxWidth="400"
+                                       TextAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- wide: connection strip -->
+                    <Border x:Name="Hero" Grid.Row="0" Visibility="Collapsed"
+                            Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="20" Padding="24,22">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="104" Height="104" CornerRadius="52" Background="{StaticResource Card}" BorderThickness="3"
+                                    BorderBrush="{Binding BorderBrush, ElementName=Power}" VerticalAlignment="Center"
+                                    Cursor="Hand" MouseLeftButtonUp="Power_Up" ToolTip="Connect / disconnect">
+                                <TextBlock Text="{Binding Text, ElementName=PowerIcon}" FontFamily="Segoe MDL2 Assets" FontSize="40"
+                                           Foreground="{Binding Foreground, ElementName=PowerIcon}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="22,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Text, ElementName=Status}" Foreground="{Binding Foreground, ElementName=Status}"
+                                           FontSize="27" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Text, ElementName=SubText}" Foreground="#8A8A8A" FontSize="13.5"
+                                           Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
+                                <StackPanel x:Name="HeroMetrics" Orientation="Horizontal" Margin="0,13,0,0" Visibility="Collapsed">
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7" Margin="0,0,8,0">
+                                        <StackPanel>
+                                            <TextBlock x:Name="HeroPingText" Text="- ms" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7">
+                                        <StackPanel>
+                                            <TextBlock x:Name="HeroDurationText" Text="00:00" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <Border x:Name="HeroCertChip" BorderThickness="1.5" CornerRadius="12" Padding="12,4"
+                                        HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="HeroCertText" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <TextBlock Text="{Binding Text, ElementName=ErrText}" Visibility="{Binding Visibility, ElementName=ErrText}"
+                                           Foreground="#FF5252" FontSize="12.5" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            </StackPanel>
+                            <Button x:Name="HeroPower" Grid.Column="2" Content="Connect" Style="{StaticResource PillLight}"
+                                    Height="44" Padding="30,0" VerticalAlignment="Center" Click="HeroPower_Click" />
+                        </Grid>
+                    </Border>
+
+                    <!-- toolbar -->
+                    <Grid Grid.Row="1" Margin="2,24,13,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="SERVERS" FontSize="12" FontWeight="Bold" Foreground="#6F6F6F" VerticalAlignment="Center" />
+                            <TextBlock x:Name="NodeCount" Text="0 nodes" FontSize="12" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
+                                BorderThickness="1.5" CornerRadius="19" Padding="3" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="FilterAll" Style="{StaticResource SegBtn}" Content="All" Tag="all" Click="Filter_Click" />
+                                <Button x:Name="FilterFav" Style="{StaticResource SegBtn}" Content="Favorites" Tag="fav" Click="Filter_Click" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="ToolbarPing" Grid.Column="3" Style="{StaticResource PillGhost}" Content="Ping all"
+                                Margin="0,0,10,0" Visibility="Collapsed" Click="PingAll_Click" />
+                        <Button x:Name="AddWide" Grid.Column="4" Content="+  Add" Style="{StaticResource PillLight}"
+                                Height="42" Visibility="Collapsed" Click="AddWide_Click" />
+                    </Grid>
+
+                    <Grid Grid.Row="2">
+                        <ListBox x:Name="Lb" Style="{StaticResource NodeList}" MouseDoubleClick="Lb_DoubleClick"
+                                 SelectionChanged="Lb_SelectionChanged"
+                                 Background="Transparent" BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                            <ListBox.ContextMenu>
+                                <ContextMenu Background="#0B0B0B" Foreground="White">
+                                    <MenuItem Header="Edit" Click="Edit_Click" />
+                                    <MenuItem Header="Ping" Click="PingOne_Click" />
+                                    <MenuItem Header="Share (link / QR)" Click="Share_Click" />
+                                    <MenuItem Header="Pin certificate now" Click="Pin_Click" />
+                                    <MenuItem Header="Delete" Click="Delete_Click" />
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid Grid.Column="0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
+                                                        BorderThickness="1" CornerRadius="7" Height="24" MinWidth="38" Padding="7,0"
+                                                        Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
+                                                    <TextBlock Text="{Binding CountryCode}" FontSize="10.5" FontWeight="Bold" Foreground="#F4F4F4"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
+                                                    FontFamily="Segoe UI Symbol" FontSize="20" Width="38" Height="38"
+                                                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                    ToolTip="Toggle favorite" PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown" Click="Favorite_Click" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
+                                                       FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" />
+                                        <Border Background="{Binding CertBg}" BorderBrush="{Binding CertBorder}" BorderThickness="1.5"
+                                                CornerRadius="11" Padding="11,3" HorizontalAlignment="Left" Margin="0,9,0,0">
+                                            <TextBlock Text="{Binding CertShort}" Foreground="{Binding CertBrush}" FontSize="11.5" FontWeight="SemiBold" />
+                                        </Border>
+                                        <!-- actions only on the selected card -->
+                                        <Border BorderBrush="#1E1E1E" BorderThickness="0,1,0,0" Margin="0,9,0,0" Padding="0,6,0,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Style="{StaticResource RowBtn}" Content="&#xE945;" ToolTip="Ping" Click="RowPing_Click" />
+                                                <Button Style="{StaticResource RowBtn}" Content="&#xE72D;" ToolTip="Share (link / QR)" Click="RowShare_Click" />
+                                                <Button Style="{StaticResource RowBtn}" Content="&#xE70F;" ToolTip="Edit" Click="RowEdit_Click" />
+                                                <Button Style="{StaticResource RowBtn}" Content="&#xE74D;" ToolTip="Delete" Click="RowDelete_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock x:Name="EmptyText" Foreground="#8A8A8A" FontSize="14" TextAlignment="Center" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="30,36,30,0"
+                                   IsHitTestVisible="False" Visibility="Collapsed" />
+
+                        <!-- the list has no scrollbar; this fade is the only sign that there is more below -->
+                        <Border x:Name="Fade" Height="40" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0" />
+                                    <GradientStop Color="#FF000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ============ subscriptions page ============ -->
+                <ScrollViewer x:Name="SubsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden">
+                    <StackPanel Margin="22,20,22,30">
+                        <TextBlock Text="Subscriptions" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Server lists that refresh themselves. Updating replaces that list's servers and never interrupts a live connection."
+                                   Style="{StaticResource PageSub}" />
+                        <StackPanel x:Name="SubsList" />
+                        <TextBlock x:Name="SubsEmpty" Foreground="#8A8A8A" FontSize="14" TextWrapping="Wrap" Margin="0,6,0,16"
+                                   Text="No subscriptions yet. Add one and its servers will appear in the Servers list." Visibility="Collapsed" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="+  Add subscription" Style="{StaticResource PillLight}" Click="Sub_Click" />
+                            <Button Content="Update all" Style="{StaticResource PillGhost}" Margin="10,0,0,0" Click="UpdateSubs_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ============ diagnostics page ============ -->
+                <ScrollViewer x:Name="DiagPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden">
+                    <StackPanel Margin="22,20,22,30">
+                        <TextBlock Text="Diagnostics" Style="{StaticResource PageTitle}" />
+                        <TextBlock x:Name="DiagServerText" Style="{StaticResource PageSub}" Text="Select a server first." />
+                        <Border Style="{StaticResource GroupCard}">
+                            <StackPanel>
+                                <Grid Margin="0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Border x:Name="DiagDnsDot" Width="26" Height="26" CornerRadius="13" BorderBrush="#262626" BorderThickness="1.5" VerticalAlignment="Top">
+                                        <TextBlock x:Name="DiagDnsIcon" Text="·" Foreground="#8A8A8A" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,0,0">
+                                        <TextBlock Text="DNS resolution" Foreground="White" FontSize="14.5" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="DiagDnsText" Text="Waiting" Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border BorderBrush="#1B1B1B" BorderThickness="0,1,0,0" />
+                                <Grid Margin="0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Border x:Name="DiagTcpDot" Width="26" Height="26" CornerRadius="13" BorderBrush="#262626" BorderThickness="1.5" VerticalAlignment="Top">
+                                        <TextBlock x:Name="DiagTcpIcon" Text="·" Foreground="#8A8A8A" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,0,0">
+                                        <TextBlock Text="TCP connection" Foreground="White" FontSize="14.5" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="DiagTcpText" Text="Waiting" Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border BorderBrush="#1B1B1B" BorderThickness="0,1,0,0" />
+                                <Grid Margin="0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Border x:Name="DiagTlsDot" Width="26" Height="26" CornerRadius="13" BorderBrush="#262626" BorderThickness="1.5" VerticalAlignment="Top">
+                                        <TextBlock x:Name="DiagTlsIcon" Text="·" Foreground="#8A8A8A" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,0,0">
+                                        <TextBlock Text="TLS certificate" Foreground="White" FontSize="14.5" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="DiagTlsText" Text="Waiting" Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border BorderBrush="#1B1B1B" BorderThickness="0,1,0,0" />
+                                <Grid Margin="0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Border x:Name="DiagProxyDot" Width="26" Height="26" CornerRadius="13" BorderBrush="#262626" BorderThickness="1.5" VerticalAlignment="Top">
+                                        <TextBlock x:Name="DiagProxyIcon" Text="·" Foreground="#8A8A8A" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="13,0,0,0">
+                                        <TextBlock Text="Through the proxy" Foreground="White" FontSize="14.5" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="DiagProxyText" Text="Waiting" Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="DiagVerdict" BorderThickness="1.5" CornerRadius="16" Padding="16" Margin="0,14,0,0" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="DiagVerdictTitle" FontSize="15" FontWeight="Bold" />
+                                <TextBlock x:Name="DiagVerdictText" Foreground="#BDBDBD" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="DiagRun" Content="Run diagnostics" Style="{StaticResource PillLight}"
+                                HorizontalAlignment="Stretch" Margin="0,18,0,0" Click="DiagRun_Click" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ============ settings page ============ -->
+                <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden">
+                    <StackPanel Margin="22,20,22,30">
+                        <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Connection behavior, certificates and the app itself." Style="{StaticResource PageSub}" />
+
+                        <TextBlock Text="CONNECTION" Style="{StaticResource SecLabel}" Margin="4,0,0,9" />
+                        <Border Style="{StaticResource GroupCard}">
+                            <StackPanel>
+                                <Grid Margin="0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Restart and switch automatically" Foreground="White" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="When the tunnel stops answering, ÆNET retries, then moves to the next server on its own."
+                                                   Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,12,0" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="11" Padding="11,3" VerticalAlignment="Center">
+                                        <TextBlock Text="Built in" Foreground="#BDBDBD" FontSize="11.5" FontWeight="SemiBold" />
+                                    </Border>
+                                </Grid>
+                                <Border BorderBrush="#1B1B1B" BorderThickness="0,1,0,0" />
+                                <Grid Margin="0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Minimize to the tray" Foreground="White" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="Minimizing keeps ÆNET running next to the clock. Right-click the tray icon to exit."
+                                                   Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,12,0" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="11" Padding="11,3" VerticalAlignment="Center">
+                                        <TextBlock Text="Built in" Foreground="#BDBDBD" FontSize="11.5" FontWeight="SemiBold" />
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="CERTIFICATES" Style="{StaticResource SecLabel}" />
+                        <Border Style="{StaticResource GroupCard}">
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Allow unverified certificates" Foreground="White" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="Connections always pass, even when a certificate cannot be verified. ÆNET shows the state clearly but never blocks — this is fixed by design."
+                                               Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,12,0" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Background="#1A1405" BorderBrush="#4D3A00" BorderThickness="1.5" CornerRadius="11" Padding="11,3" VerticalAlignment="Center">
+                                    <TextBlock Text="Always on" Foreground="#FFB300" FontSize="11.5" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="SELECTED SERVER" Style="{StaticResource SecLabel}" />
+                        <Border Style="{StaticResource GroupCard}">
+                            <StackPanel Margin="0,6">
+                                <TextBlock x:Name="SetServerText" Text="No server selected" Foreground="White" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2" />
+                                <CheckBox x:Name="SetAutoPin" Style="{StaticResource SetCheck}" Click="SetAutoPin_Click">
+                                    <TextBlock Text="Pin the certificate automatically when the normal check fails" TextWrapping="Wrap" Foreground="White" />
+                                </CheckBox>
+                                <CheckBox x:Name="SetFragment" Style="{StaticResource SetCheck}" Click="SetFragment_Click">
+                                    <TextBlock Text="Fragment the TLS hello (helps against filtering)" TextWrapping="Wrap" Foreground="White" />
+                                </CheckBox>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,10">
+                                    <Button x:Name="SetEditBtn" Content="Edit server" Style="{StaticResource PillGhost}" Click="Edit_Click" />
+                                    <Button x:Name="SetPinBtn" Content="Pin certificate now" Style="{StaticResource PillGhost}" Margin="10,0,0,0" Click="Pin_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="APP" Style="{StaticResource SecLabel}" />
+                        <Border Style="{StaticResource GroupCard}">
+                            <StackPanel Margin="0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Check for updates" Style="{StaticResource PillGhost}" Click="SettingsUpdates_Click" />
+                                    <Button Content="Core log" Style="{StaticResource PillGhost}" Margin="10,0,0,0" Click="SettingsLog_Click" />
+                                    <Button Content="About" Style="{StaticResource PillGhost}" Margin="10,0,0,0" Click="SettingsAbout_Click" />
+                                </StackPanel>
+                                <Button Content="Delete all servers" Style="{StaticResource PillGhost}" Foreground="#FF5252"
+                                        HorizontalAlignment="Left" Margin="0,12,0,6" Click="DeleteAll_Click" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- narrow window: the white Add pill -->
+                <Border x:Name="Fab" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Height="56" CornerRadius="28"
+                        Background="White" Cursor="Hand" Padding="18,0,22,0" MouseLeftButtonUp="Fab_Up">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="Black" VerticalAlignment="Center" />
+                        <TextBlock Text="Add" Foreground="Black" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

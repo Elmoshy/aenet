@@ -10,25 +10,29 @@ object Diagnose {
 
     class Step(val name: String, val ok: Boolean?, val detail: String, val certBad: Boolean = false)
 
-    /** @param tunnel runs the real proxy test, returns (worked, text) */
-    fun run(s: Server, tunnel: () -> Pair<Boolean, String>): List<Step> {
+    /**
+     * @param tunnel runs the real proxy test, returns (worked, text)
+     * @param onStep optional UI callback, called with the steps so far after each one finishes
+     */
+    fun run(s: Server, onStep: ((List<Step>) -> Unit)? = null, tunnel: () -> Pair<Boolean, String>): List<Step> {
         val steps = ArrayList<Step>()
+        fun add(step: Step) { steps.add(step); onStep?.invoke(ArrayList(steps)) }
         val isIp = s.address.contains(':') || s.address.all { it.isDigit() || it == '.' }
         var ip = s.address
 
         if (isIp) {
-            steps.add(Step("DNS", null, "not needed, the address is an IP"))
+            add(Step("DNS", null, "not needed, the address is an IP"))
         } else {
             val t0 = System.currentTimeMillis()
             try {
                 val all = InetAddress.getAllByName(s.address)
                 ip = (all.firstOrNull { it is Inet4Address } ?: all[0]).hostAddress ?: s.address
-                steps.add(Step("DNS", true, all.joinToString(", ") { it.hostAddress ?: "?" } + "  (${System.currentTimeMillis() - t0} ms)"))
+                add(Step("DNS", true, all.joinToString(", ") { it.hostAddress ?: "?" } + "  (${System.currentTimeMillis() - t0} ms)"))
             } catch (e: Exception) {
-                steps.add(Step("DNS", false, e.message ?: e.toString()))
-                steps.add(Step("TCP", null, "skipped"))
-                steps.add(Step("TLS", null, "skipped"))
-                steps.add(Step("Tunnel", null, "skipped"))
+                add(Step("DNS", false, e.message ?: e.toString()))
+                add(Step("TCP", null, "skipped"))
+                add(Step("TLS", null, "skipped"))
+                add(Step("Tunnel", null, "skipped"))
                 return steps
             }
         }
@@ -36,11 +40,11 @@ object Diagnose {
         val t1 = System.currentTimeMillis()
         try {
             Socket().use { it.connect(InetSocketAddress(ip, s.port), 5000) }
-            steps.add(Step("TCP", true, "$ip:${s.port} accepted the connection  (${System.currentTimeMillis() - t1} ms)"))
+            add(Step("TCP", true, "$ip:${s.port} accepted the connection  (${System.currentTimeMillis() - t1} ms)"))
         } catch (e: Exception) {
-            steps.add(Step("TCP", false, "$ip:${s.port} " + (e.message ?: e.toString())))
-            steps.add(Step("TLS", null, "skipped"))
-            steps.add(Step("Tunnel", null, "skipped"))
+            add(Step("TCP", false, "$ip:${s.port} " + (e.message ?: e.toString())))
+            add(Step("TLS", null, "skipped"))
+            add(Step("Tunnel", null, "skipped"))
             return steps
         }
 
@@ -57,16 +61,16 @@ object Diagnose {
                 sb.append("valid for \"$name\": ${if (i.nameMatches) "yes" else "NO"}\n")
                 sb.append("trusted by the phone: ${if (i.trusted) "yes" else "NO"}\n")
                 sb.append("sha256: ${i.sha256}")
-                steps.add(Step("TLS", true, sb.toString(), i.bad))
+                add(Step("TLS", true, sb.toString(), i.bad))
             } catch (e: Exception) {
-                steps.add(Step("TLS", false, "handshake failed: " + (e.message ?: e.toString())))
+                add(Step("TLS", false, "handshake failed: " + (e.message ?: e.toString())))
             }
         } else {
-            steps.add(Step("TLS", null, "security is ${s.security}, not checked"))
+            add(Step("TLS", null, "security is ${s.security}, not checked"))
         }
 
         val r = try { tunnel() } catch (e: Exception) { false to (e.message ?: e.toString()) }
-        steps.add(Step("Tunnel", r.first, r.second))
+        add(Step("Tunnel", r.first, r.second))
         return steps
     }
 

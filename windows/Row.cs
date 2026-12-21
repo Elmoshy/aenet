@@ -8,7 +8,9 @@ namespace BatV2;
 public class Row : INotifyPropertyChanged
 {
     static Brush B(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
-    static readonly Brush Ok = B("#2ECC71"), Grey = B("#8A8A8A"), Err = B("#FF5252");
+    static readonly Brush Ok = B("#2ECC71"), Grey = B("#8A8A8A"), Err = B("#FF5252"), Warn = B("#FFB300"), White = B("#FFFFFF");
+    static readonly Brush OkBg = B("#07170D"), OkLine = B("#1E4D30"), WarnBg = B("#1A1405"), WarnLine = B("#4D3A00"),
+        PlainBg = B("#0B0B0B"), PlainLine = B("#262626"), PlainFg = B("#BDBDBD");
 
     // Windows has no flag emoji, so a node named "🇩🇪Elmoshy-41Mbps" would show "DE" as two letters.
     // Instead the pair is taken off the name and drawn as a small chip in the country's own colours.
@@ -36,14 +38,51 @@ public class Row : INotifyPropertyChanged
     public Visibility ChipVisibility => code.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string Detail => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port} · {S.Network}/{S.Security}" +
-        (S.Pin.Length > 0 ? " · pinned" : "") + (S.Fragment ? " · frag" : "");
+        (S.Fragment ? " · frag" : "");
     public string FavoriteGlyph => S.Favorite ? "★" : "☆";
-    public Brush FavoriteBrush => S.Favorite ? B("#FFD54F") : Grey;
-    public void Refresh() { Recompute(); N(nameof(Title)); N(nameof(CountryCode)); N(nameof(CountryBrush)); N(nameof(ChipVisibility)); N(nameof(Detail)); N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush)); }
+    public Brush FavoriteBrush => S.Favorite ? White : B("#6F6F6F");
+
+    // Certificate state, display only. The connection always passes by the user's
+    // setting; these strings never gate anything. TLS without a pin is shown as
+    // unverified because the app does not verify it (allowInsecure by design).
+    bool IsTls => S.Security == "tls";
+    bool IsReality => S.Security == "reality";
+    bool IsPinned => IsTls && S.Pin.Length > 0;
+    public string CertShort => IsReality ? "Reality" : IsPinned ? "Pinned" : IsTls ? "Unverified cert · allowed" : "No TLS";
+    public string CertLong => IsReality ? "REALITY · no certificate check" : IsPinned ? "Certificate pinned"
+        : IsTls ? "Unverified certificate · allowed by your setting" : "No TLS certificate";
+    public string CertTitle => IsReality ? "REALITY" : IsPinned ? "Certificate pinned"
+        : IsTls ? "Unverified certificate" : "No TLS certificate";
+    public string CertDescription => IsReality
+        ? $"{Title} uses REALITY, so there is no certificate to verify."
+        : IsPinned ? $"{Title} is trusted by its pinned certificate."
+        : IsTls ? $"{Title} could not be verified. The connection still passes — that is your setting, and ÆNET never blocks it."
+        : $"{Title} does not use TLS, so there is no certificate to verify.";
+    public Brush CertBrush => IsPinned ? Ok : IsTls ? Warn : PlainFg;
+    public Brush CertBg => IsPinned ? OkBg : IsTls ? WarnBg : PlainBg;
+    public Brush CertBorder => IsPinned ? OkLine : IsTls ? WarnLine : PlainLine;
+
+    public void Refresh()
+    {
+        Recompute();
+        N(nameof(Title)); N(nameof(CountryCode)); N(nameof(CountryBrush)); N(nameof(ChipVisibility));
+        N(nameof(Detail)); N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush));
+        N(nameof(CertShort)); N(nameof(CertLong)); N(nameof(CertTitle)); N(nameof(CertDescription));
+        N(nameof(CertBrush)); N(nameof(CertBg)); N(nameof(CertBorder));
+    }
 
     string ping = "- ms";
     public string Ping { get => ping; set { ping = value; N(nameof(Ping)); N(nameof(PingBrush)); } }
-    public Brush PingBrush => ping == "- ms" || ping == "..." ? Grey : ping.EndsWith(" ms") ? Ok : Err;
+    public Brush PingBrush
+    {
+        get
+        {
+            if (ping == "fail") return Err;
+            if (ping.EndsWith(" ms") && int.TryParse(ping.Substring(0, ping.Length - 3), out var ms))
+                return ms < 80 ? Ok : ms < 130 ? Warn : Err;
+            return Grey;
+        }
+    }
 
     public event PropertyChangedEventHandler PropertyChanged;
     void N(string p) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));

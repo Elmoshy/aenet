@@ -1,14 +1,17 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace BatV2;
 
@@ -27,6 +30,15 @@ public partial class MainWindow : Window
     Row favoritePreviousSelection;
     ScrollViewer listScroll;
 
+    // redesign state: current section, favorites filter, connection clock, diagnostics
+    string currentView = "servers";
+    string lastState = "Disconnected";
+    bool favoritesOnly;
+    Row lastSelectedRow;
+    DateTime? connectedSince;
+    readonly DispatcherTimer clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+    bool diagRunning;
+
     /// True when the window is wide enough for the two column layout. Every layout switch hangs off this.
     public static readonly DependencyProperty WideProperty =
         DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -37,7 +49,7 @@ public partial class MainWindow : Window
         set => SetValue(WideProperty, value);
     }
 
-    const double WideFrom = 1000;
+    const double WideFrom = 900;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
@@ -46,8 +58,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         SizeChanged += (_, _) => ApplyLayout();
         Lb.Loaded += (_, _) => { HookScroll(); UpdateFade(); };
-        rows.CollectionChanged += (_, __) => RefreshCount();
+        rows.CollectionChanged += (_, __) => RefreshChrome();
         Lb.ItemsSource = rows;
+        // the All / Favorites filter is a view over the same rows; selection is
+        // always mapped back to a row before anything connects or is saved
+        CollectionViewSource.GetDefaultView(rows).Filter =
+            o => !favoritesOnly || (o is Row r && r.S.Favorite);
+        clock.Tick += (_, __) => UpdateDuration();
         var loaded = Store.Load();
         int savedIndex = Store.LoadSelected();
         int selectedIndex = loaded.Count == 0 || savedIndex < 0
@@ -61,14 +78,15 @@ public partial class MainWindow : Window
         if (selectedServer != null)
             Lb.SelectedItem = rows.FirstOrDefault(r => ReferenceEquals(r.S, selectedServer));
 
-        if (Lb.SelectedIndex >= 0)
-            Store.SaveSelected(Lb.SelectedIndex);
+        if (Lb.SelectedItem is Row initial)
+            Store.SaveSelected(rows.IndexOf(initial));
 
         guard.Changed += (st, d, e) => Dispatcher.Invoke(() => Apply(st, d, e));
         guard.Pinned += sv => Dispatcher.Invoke(() =>
         {
             foreach (var r in rows.Where(x => ReferenceEquals(x.S, sv)).ToList()) r.Refresh();
             Save();
+            RefreshChrome();
         });
         SourceInitialized += (_, _) =>
         {
@@ -104,8 +122,10 @@ public partial class MainWindow : Window
             guard.Stop();
             tray.Dispose();
         };
-        Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
-        RefreshCount();
+        Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press Add" : "", "");
+        RefreshChrome();
+        PaintFilter();
+        ShowView("servers");
         ApplyLayout();
         Loaded += async (_, _) =>
         {
@@ -116,35 +136,436 @@ public partial class MainWindow : Window
 
     void Apply(string state, string detail, string error)
     {
+        lastState = state;
         on = state is "Connected" or "Connecting" or "Retrying" or "Switching";
         if (HeroPower != null) HeroPower.Content = on ? "Disconnect" : "Connect";
         Status.Text = state == "Switching" ? "Switching server" : state;
         tray.SetStatus(Status.Text);
-        SubText.Text = detail;
+        if (detail.Length > 0) SubText.Text = detail;
+        else if (state == "Disconnected")
+            SubText.Text = Lb.SelectedItem is Row sel ? $"Selected: {sel.Title}"
+                : rows.Count == 0 ? "No server yet. Copy a link then press Add" : "Select a server";
         ErrText.Text = error;
         ErrText.Visibility = error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var color = state == "Connected" ? "#2ECC71" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
+        // black/white identity: connected lights the ring white, amber only while working
+        var color = state == "Connected" ? "#FFFFFF" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
         Status.Foreground = B(color);
-        PowerIcon.Foreground = B(state == "Disconnected" ? "#8A8A8A" : color);
+        PowerIcon.Foreground = B(color);
         Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
+
+        if (state == "Connected")
+        {
+            if (connectedSince == null) { connectedSince = DateTime.Now; clock.Start(); }
+        }
+        else if (state == "Disconnected")
+        {
+            connectedSince = null;
+            clock.Stop();
+        }
+        var metrics = connectedSince != null ? Visibility.Visible : Visibility.Collapsed;
+        if (HeroMetrics != null) HeroMetrics.Visibility = metrics;
+        if (SmallMetrics != null) SmallMetrics.Visibility = metrics;
+        UpdateDuration();
+        RefreshCert();
     }
 
-    // wide layout only above the breakpoint; below it the window looks exactly as it always has
+    void UpdateDuration()
+    {
+        var text = connectedSince is DateTime since
+            ? $"{(int)(DateTime.Now - since).TotalMinutes:00}:{(DateTime.Now - since).Seconds:00}"
+            : "00:00";
+        if (HeroDurationText != null) HeroDurationText.Text = text;
+        if (SmallDurationText != null) SmallDurationText.Text = text;
+        var ping = (Lb?.SelectedItem as Row)?.Ping ?? "- ms";
+        if (HeroPingText != null) HeroPingText.Text = ping;
+        if (SmallPingText != null) SmallPingText.Text = ping;
+    }
+
+    // wide: sidebar + connection strip + two card columns.
+    // narrow: header + compact navigation + connection panel + one column + Add pill.
     void ApplyLayout()
     {
         bool wide = ActualWidth >= WideFrom;
-        if (wide == Wide) return;
         Wide = wide;
+        Rail.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        NarrowHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+        NarrowNav.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
         SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
         Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        ListHead.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        Fab.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+        ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        AddWide.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 12, 16, 0);
+        Fab.Visibility = !wide && currentView == "servers" ? Visibility.Visible : Visibility.Collapsed;
         UpdateFade();
     }
 
-    void RefreshCount()
+    void Nav_Click(object s, RoutedEventArgs e)
     {
-        if (NodeCount != null) NodeCount.Text = rows.Count.ToString();
+        if (s is FrameworkElement el && el.Tag is string view) ShowView(view);
+    }
+
+    void ShowView(string view)
+    {
+        currentView = view;
+        ServersPage.Visibility = view == "servers" ? Visibility.Visible : Visibility.Collapsed;
+        SubsPage.Visibility = view == "subs" ? Visibility.Visible : Visibility.Collapsed;
+        DiagPage.Visibility = view == "diag" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        Title = "ÆNET — " + (view == "servers" ? "Servers" : view == "subs" ? "Subscriptions"
+            : view == "diag" ? "Diagnostics" : "Settings");
+        foreach (var (btn, key) in new[]
+        {
+            (NavServers, "servers"), (NavSubs, "subs"), (NavDiag, "diag"), (NavSettings, "settings"),
+            (NNavServers, "servers"), (NNavSubs, "subs"), (NNavDiag, "diag"), (NNavSettings, "settings")
+        })
+        {
+            bool active = key == view;
+            btn.Background = B(active ? "#181818" : "#00000000");
+            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
+        }
+        if (view == "subs") RebuildSubs();
+        RefreshChrome();
+        ApplyLayout();
+    }
+
+    void Filter_Click(object s, RoutedEventArgs e)
+    {
+        favoritesOnly = (s as FrameworkElement)?.Tag as string == "fav";
+        PaintFilter();
+        var keep = Lb.SelectedItem as Row ?? lastSelectedRow;
+        CollectionViewSource.GetDefaultView(rows).Refresh();
+        if (Lb.SelectedItem == null)
+        {
+            var visible = rows.Where(r => !favoritesOnly || r.S.Favorite).ToList();
+            Lb.SelectedItem = keep != null && visible.Contains(keep) ? keep : visible.FirstOrDefault();
+        }
+        RefreshChrome();
+    }
+
+    void PaintFilter()
+    {
+        foreach (var (btn, fav) in new[] { (FilterAll, false), (FilterFav, true) })
+        {
+            bool active = favoritesOnly == fav;
+            btn.Background = B(active ? "#FFFFFF" : "#00000000");
+            btn.Foreground = B(active ? "#000000" : "#8A8A8A");
+        }
+    }
+
+    void Lb_SelectionChanged(object s, SelectionChangedEventArgs e)
+    {
+        if (Lb.SelectedItem is Row r)
+        {
+            lastSelectedRow = r;
+            Store.SaveSelected(rows.IndexOf(r));
+            if (lastState == "Disconnected" && !on) SubText.Text = $"Selected: {r.Title}";
+        }
+        ResetDiag();
+        RefreshChrome();
+    }
+
+    // counts, empty state, certificate chips/box, settings and diagnostics headers
+    void RefreshChrome()
+    {
+        if (Lb == null || NodeCount == null) return;
+        NodeCount.Text = rows.Count == 1 ? "1 node" : $"{rows.Count} nodes";
+        NavServerCount.Text = rows.Count.ToString();
+        NavSubCount.Text = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().Count().ToString();
+
+        int visible = rows.Count(r => !favoritesOnly || r.S.Favorite);
+        EmptyText.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Text = rows.Count == 0
+            ? "No servers here yet.\nUse Add to bring one in."
+            : "No favorites yet.\nTap the star on a server to pin it here.";
+
+        RefreshCert();
+        RefreshSettings();
+        var sel = Lb.SelectedItem as Row;
+        DiagServerText.Text = sel == null
+            ? "Select a server first."
+            : $"Checking {sel.Title} · {sel.S.Address}:{sel.S.Port}";
+        if (SubsPage.Visibility == Visibility.Visible) RebuildSubs();
+        UpdateDuration();
+    }
+
+    void RefreshCert()
+    {
+        if (HeroCertChip == null) return;
+        var sel = Lb?.SelectedItem as Row;
+        foreach (var (chip, text) in new[] { (HeroCertChip, HeroCertText), (SmallCertChip, SmallCertText) })
+        {
+            chip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
+            if (sel == null) continue;
+            chip.Background = sel.CertBg;
+            chip.BorderBrush = sel.CertBorder;
+            text.Text = sel.CertLong;
+            text.Foreground = sel.CertBrush;
+        }
+        CertBoxTitle.Text = sel?.CertTitle ?? "No server selected";
+        CertBoxText.Text = sel?.CertDescription ?? "Add a server to see its certificate state here.";
+        CertBoxIcon.Foreground = sel?.CertBrush ?? B("#8A8A8A");
+    }
+
+    void RefreshSettings()
+    {
+        if (SetServerText == null) return;
+        var sel = Lb.SelectedItem as Row;
+        SetServerText.Text = sel == null ? "No server selected" : sel.Title;
+        SetAutoPin.IsChecked = sel?.S.AutoPin == true;
+        SetAutoPin.IsEnabled = sel != null && sel.S.Security == "tls";
+        SetFragment.IsChecked = sel?.S.Fragment == true;
+        SetFragment.IsEnabled = sel != null && sel.S.Protocol != "ss";
+        SetEditBtn.IsEnabled = sel != null;
+        SetPinBtn.IsEnabled = sel != null;
+    }
+
+    void SetAutoPin_Click(object s, RoutedEventArgs e)
+    {
+        if (Lb.SelectedItem is not Row r) return;
+        r.S.AutoPin = SetAutoPin.IsChecked == true;
+        Save();
+        ShowInfo("Saved. Reconnect to apply");
+    }
+
+    void SetFragment_Click(object s, RoutedEventArgs e)
+    {
+        if (Lb.SelectedItem is not Row r) return;
+        r.S.Fragment = SetFragment.IsChecked == true;
+        r.Refresh();
+        Save();
+        ShowInfo("Saved. Reconnect to apply");
+    }
+
+    void SettingsUpdates_Click(object s, RoutedEventArgs e) => CheckUpdates_Click();
+    void SettingsLog_Click(object s, RoutedEventArgs e) => ShowLog();
+    void SettingsAbout_Click(object s, RoutedEventArgs e) => ShowAbout();
+
+    // subscription cards are derived from the servers that carry a subscription
+    // url; only the host is shown, never the full (secret) link
+    void RebuildSubs()
+    {
+        if (SubsList == null) return;
+        SubsList.Children.Clear();
+        var urls = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().ToList();
+        SubsEmpty.Visibility = urls.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var url in urls)
+        {
+            int count = rows.Count(r => r.S.Sub == url);
+            string host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "Subscription";
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var texts = new StackPanel();
+            texts.Children.Add(new TextBlock { Text = host, Foreground = Brushes.White, FontSize = 15.5, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock
+            {
+                Text = count == 1 ? "1 server" : $"{count} servers",
+                Foreground = B("#8A8A8A"), FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0)
+            });
+            grid.Children.Add(texts);
+            var update = new Button
+            {
+                Content = "Update",
+                Tag = url,
+                Style = (Style)FindResource("PillGhost"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            update.Click += SubUpdate_Click;
+            Grid.SetColumn(update, 1);
+            grid.Children.Add(update);
+            SubsList.Children.Add(new Border
+            {
+                Background = B("#0B0B0B"), BorderBrush = B("#262626"), BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 12),
+                Child = grid
+            });
+        }
+    }
+
+    async void SubUpdate_Click(object s, RoutedEventArgs e)
+    {
+        if (s is Button btn && btn.Tag is string url)
+        {
+            btn.IsEnabled = false;
+            btn.Content = "Updating…";
+            await SubscribeAsync(url);
+            RebuildSubs();
+        }
+    }
+
+    // ---------------------------------------------------------------- diagnostics
+    void SetDiagStep(Border dot, TextBlock icon, TextBlock text, string state, string message)
+    {
+        var (fg, line, glyph) = state switch
+        {
+            "ok" => ("#2ECC71", "#1E4D30", "✓"),
+            "warn" => ("#FFB300", "#4D3A00", "!"),
+            "err" => ("#FF5252", "#5C1F1F", "×"),
+            "run" => ("#FFFFFF", "#FFFFFF", "…"),
+            _ => ("#8A8A8A", "#262626", "·")
+        };
+        dot.BorderBrush = B(line);
+        dot.Background = B(state == "idle" ? "#00000000" : "#0B0B0B");
+        icon.Text = glyph;
+        icon.Foreground = B(fg);
+        text.Text = message;
+    }
+
+    void ResetDiag()
+    {
+        if (DiagDnsDot == null || diagRunning) return;
+        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "idle", "Waiting");
+        SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "idle", "Waiting");
+        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "idle", "Waiting");
+        SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "idle", "Waiting");
+        DiagVerdict.Visibility = Visibility.Collapsed;
+    }
+
+    void DiagVerdictShow(string title, string message, string color, string line, string bg)
+    {
+        DiagVerdictTitle.Text = title;
+        DiagVerdictTitle.Foreground = B(color);
+        DiagVerdictText.Text = message;
+        DiagVerdict.BorderBrush = B(line);
+        DiagVerdict.Background = B(bg);
+        DiagVerdict.Visibility = Visibility.Visible;
+    }
+
+    /// real checks only: DNS, TCP, the presented certificate, and the live tunnel.
+    /// An unverified certificate is reported, never blocked.
+    async void DiagRun_Click(object s, RoutedEventArgs e)
+    {
+        if (diagRunning) return;
+        if (Lb.SelectedItem is not Row r)
+        {
+            DiagVerdictShow("No server selected", "Pick a server in the Servers list, then run diagnostics again.",
+                "#FFB300", "#4D3A00", "#1A1405");
+            return;
+        }
+        diagRunning = true;
+        DiagRun.IsEnabled = false;
+        DiagRun.Content = "Checking…";
+        DiagVerdict.Visibility = Visibility.Collapsed;
+        try
+        {
+            var srv = r.S;
+            SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "run", "Checking…");
+            if (IPAddress.TryParse(srv.Address, out _))
+                SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "ok", "IP address, no DNS needed");
+            else
+            {
+                try
+                {
+                    var lookup = Dns.GetHostAddressesAsync(srv.Address);
+                    if (await Task.WhenAny(lookup, Task.Delay(5000)) != lookup)
+                        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", "DNS did not answer in time");
+                    else
+                    {
+                        var addrs = await lookup;
+                        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText,
+                            addrs.Length > 0 ? "ok" : "err",
+                            addrs.Length > 0 ? $"{srv.Address} resolved to {addrs[0]}" : "No address found for this host");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", $"DNS failed: {ex.Message}");
+                }
+            }
+
+            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "run", "Checking…");
+            int tcp = await Engine.TcpPingAsync(srv.Address, srv.Port);
+            if (tcp < 0)
+            {
+                SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "err", "Could not open a TCP connection");
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "err", "Not checked — the server is unreachable");
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "err", "Not checked — the server is unreachable");
+                DiagVerdictShow("Server unreachable",
+                    "The server did not answer. Pick another server, or update your subscriptions to get fresh ones.",
+                    "#FF5252", "#5C1F1F", "#1A0707");
+                return;
+            }
+            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "ok", $"Reachable in {tcp} ms");
+
+            SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "run", "Checking…");
+            bool certWarn = false;
+            if (srv.Security == "reality")
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", "REALITY handshake, no certificate involved");
+            else if (srv.Security != "tls")
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", "No TLS, so there is no certificate to verify");
+            else
+            {
+                try
+                {
+                    var cert = await CertFetcher.FetchAsync(srv.Address, srv.Port,
+                        srv.Sni.Length > 0 ? srv.Sni : srv.Address);
+                    var pins = ConfigBuilder.NormalizePin(srv.Pin)
+                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (pins.Length > 0 && pins.Contains(cert.Hash))
+                        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok",
+                            $"Matches the pinned certificate · valid until {cert.NotAfter:yyyy-MM-dd}");
+                    else if (pins.Length > 0)
+                    {
+                        certWarn = true;
+                        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
+                            "The presented certificate differs from the pinned one");
+                    }
+                    else if (cert.Bad)
+                    {
+                        certWarn = true;
+                        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
+                            "Certificate could not be verified — the connection passes anyway, by your setting");
+                    }
+                    else
+                        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok",
+                            $"Certificate verifies normally · valid until {cert.NotAfter:yyyy-MM-dd}");
+                }
+                catch (Exception ex)
+                {
+                    certWarn = true;
+                    SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
+                        $"TLS check did not complete: {ex.Message}");
+                }
+            }
+
+            bool proxyChecked = on;
+            bool proxyOk = false;
+            if (!on)
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "idle",
+                    "Connect first to test through the proxy");
+            else
+            {
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "run", "Checking…");
+                proxyOk = await Engine.HealthAsync();
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, proxyOk ? "ok" : "err",
+                    proxyOk ? "The live tunnel answers" : "The live tunnel did not answer");
+            }
+
+            if (proxyChecked && !proxyOk)
+                DiagVerdictShow("Tunnel not answering",
+                    "The server is reachable, but traffic through the live tunnel did not answer. ÆNET keeps retrying and will switch servers on its own.",
+                    "#FF5252", "#5C1F1F", "#1A0707");
+            else if (certWarn)
+                DiagVerdictShow("Works — certificate unverified",
+                    "The server answers. The certificate could not be verified, and the connection passes anyway because that is how you set ÆNET up. Nothing was blocked.",
+                    "#FFB300", "#4D3A00", "#1A1405");
+            else
+                DiagVerdictShow("All good",
+                    proxyChecked
+                        ? "DNS, TCP, TLS and the proxy all answer normally."
+                        : "DNS, TCP and TLS answer normally. Connect to also test through the proxy.",
+                    "#2ECC71", "#1E4D30", "#07170D");
+        }
+        catch (Exception ex)
+        {
+            DiagVerdictShow("Diagnostics failed", ex.Message, "#FF5252", "#5C1F1F", "#1A0707");
+        }
+        finally
+        {
+            diagRunning = false;
+            DiagRun.IsEnabled = true;
+            DiagRun.Content = "Run diagnostics";
+        }
     }
 
     void HookScroll()
@@ -201,9 +622,16 @@ public partial class MainWindow : Window
     void Power_Up(object s, MouseButtonEventArgs e)
     {
         if (on) { guard.Stop(); return; }
-        if (Lb.SelectedIndex < 0) { Apply("Disconnected", "Add a server first", ""); return; }
-        Store.SaveSelected(Lb.SelectedIndex);
-        guard.Start(rows.Select(r => r.S).ToList(), Lb.SelectedIndex);
+        // map the visible selection back to the full list: the favorites filter
+        // must never change which server actually connects
+        if (Lb.SelectedItem is not Row sel)
+        {
+            Apply("Disconnected", rows.Count == 0 ? "Add a server first" : "Select a server first", "");
+            return;
+        }
+        int index = rows.IndexOf(sel);
+        Store.SaveSelected(index);
+        guard.Start(rows.Select(r => r.S).ToList(), index);
     }
 
     void Save() => Store.Save(rows.Select(r => r.S));
@@ -222,8 +650,8 @@ public partial class MainWindow : Window
         if (selected != null && rows.Contains(selected))
             Lb.SelectedItem = selected;
 
-        if (Lb.SelectedIndex >= 0)
-            Store.SaveSelected(Lb.SelectedIndex);
+        if (Lb.SelectedItem is Row current)
+            Store.SaveSelected(rows.IndexOf(current));
     }
 
     void Favorite_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -243,6 +671,13 @@ public partial class MainWindow : Window
         r.Refresh();
         SortRowsPreservingSelection(selected);
         Save();
+        if (favoritesOnly)
+        {
+            CollectionViewSource.GetDefaultView(rows).Refresh();
+            if (Lb.SelectedItem == null)
+                Lb.SelectedItem = rows.FirstOrDefault(x => x.S.Favorite);
+        }
+        RefreshChrome();
     }
 
     int AddServers(IEnumerable<Server> list)
@@ -254,11 +689,12 @@ public partial class MainWindow : Window
         SortRowsPreservingSelection();
         Save();
 
-        if (Lb.SelectedIndex < 0 && rows.Count > 0)
-            Lb.SelectedIndex = 0;
+        if (Lb.SelectedItem == null)
+            Lb.SelectedItem = rows.FirstOrDefault(x => !favoritesOnly || x.S.Favorite);
 
-        if (Lb.SelectedIndex >= 0)
-            Store.SaveSelected(Lb.SelectedIndex);
+        if (Lb.SelectedItem is Row current)
+            Store.SaveSelected(rows.IndexOf(current));
+        RefreshChrome();
 
         return n;
     }
@@ -370,7 +806,7 @@ public partial class MainWindow : Window
                 if (replacement != null)
                 {
                     Lb.SelectedItem = replacement;
-                    Store.SaveSelected(Lb.SelectedIndex);
+                    Store.SaveSelected(rows.IndexOf(replacement));
                 }
             }
 
@@ -415,7 +851,8 @@ public partial class MainWindow : Window
     void AddWide_Click(object s, RoutedEventArgs e) => ShowAddMenu(AddWide, PlacementMode.Bottom);
 
     void ShowAddMenu(FrameworkElement anchor, PlacementMode mode) => ShowMenu(anchor, mode,
-        ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile), ("New empty server", () => New_Click(null, null)));
+        ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile),
+        ("New empty server", () => New_Click(null, null)), ("Add subscription", () => Sub_Click(null, null)));
 
     void HeroPower_Click(object s, RoutedEventArgs e) => Power_Up(s, null);
 
@@ -487,8 +924,12 @@ public partial class MainWindow : Window
         int i = rows.IndexOf(r);
         rows.Remove(r);
         Save();
-        Lb.SelectedIndex = rows.Count == 0 ? -1 : Math.Min(Math.Max(i, 0), rows.Count - 1);
-        Store.SaveSelected(Lb.SelectedIndex);
+        var visible = rows.Where(x => !favoritesOnly || x.S.Favorite).ToList();
+        Lb.SelectedItem = visible.Count == 0 ? null
+            : visible[Math.Min(Math.Max(i, 0), visible.Count - 1)];
+        Store.SaveSelected(Lb.SelectedItem is Row current ? rows.IndexOf(current) : -1);
+        if (!on) Apply("Disconnected", "", "");
+        RefreshChrome();
     }
 
     void Delete_Click(object s, RoutedEventArgs e)
@@ -502,7 +943,10 @@ public partial class MainWindow : Window
         if (!Dlg.Confirm(this, "Delete all", "Delete all servers?", "Delete all", "Cancel", true)) return;
         rows.Clear();
         Save();
-        Lb.SelectedIndex = -1;
+        Lb.SelectedItem = null;
+        Store.SaveSelected(-1);
+        if (!on) Apply("Disconnected", "", "");
+        RefreshChrome();
     }
 
     void RowDelete_Click(object s, RoutedEventArgs e) { if (((FrameworkElement)s).DataContext is Row r) DeleteRow(r); }
@@ -525,6 +969,7 @@ public partial class MainWindow : Window
         r.Ping = ms < 0 ? "fail" : $"{ms} ms";
         r.Refresh();
         Save();
+        RefreshChrome();
     }
 
     async void PingAll_Click(object s, RoutedEventArgs e) =>
@@ -542,9 +987,10 @@ public partial class MainWindow : Window
         if (edited == null) return;
         edited.Favorite = r.S.Favorite;
         rows[i] = new Row(edited);
-        Lb.SelectedIndex = i;
+        Lb.SelectedItem = rows[i];
         Store.SaveSelected(i);
         Save();
+        RefreshChrome();
         ShowInfo("Saved. Reconnect to apply");
     }
 
@@ -588,6 +1034,7 @@ public partial class MainWindow : Window
             r.S.Pin = c.Hash;
             r.Refresh();
             Save();
+            RefreshChrome();
             ShowInfo("Certificate pinned. Reconnect to apply");
         }
         catch (Exception ex) { ShowInfo(ex.Message, true); }
