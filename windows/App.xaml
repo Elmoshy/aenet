@@ -12,7 +12,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="12" Padding="6" MinWidth="190">
+                        <Border Background="#0B0B0B" BorderBrush="#2E2E2E" BorderThickness="1.5" CornerRadius="16" Padding="7" MinWidth="224">
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                         </Border>
                     </ControlTemplate>
@@ -24,17 +24,21 @@
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="MinHeight" Value="46" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="14,9">
-                            <TextBlock Text="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="11" Padding="16,11" Margin="0,1">
+                            <TextBlock Text="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1A1A1A" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1E1E1E" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="#555555" />
@@ -46,8 +50,20 @@
         </Style>
 
         <Style TargetType="ToolTip">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="MaxWidth" Value="330" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="#101010" BorderBrush="#2E2E2E" BorderThickness="1.5" CornerRadius="10" Padding="11,7">
+                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" TextWrapping="Wrap" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Application.Resources>
 </Application>

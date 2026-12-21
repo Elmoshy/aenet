@@ -39,8 +39,9 @@
             <Setter Property="FontSize" Value="15" />
         </Style>
 
-        <!-- white pill: Add, Connect -->
+        <!-- white pill: Connect (turns green when connected, amber while connecting), Add subscription -->
         <Style x:Key="PillLight" TargetType="Button">
+            <Setter Property="Background" Value="White" />
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="14" />
@@ -51,12 +52,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="White" CornerRadius="21" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="21" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#E4E4E4" />
+                                <Setter TargetName="b" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Opacity" Value="0.8" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="b" Property="Background" Value="#3A3A3A" />
@@ -90,6 +94,35 @@
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="#555555" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- small round + beside All / Favorites; same 38px height as Ping all -->
+        <Style x:Key="AddBtn" TargetType="Button">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="19">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#E4E4E4" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#CFCFCF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -263,7 +296,7 @@
 
         <Style x:Key="NodeList" TargetType="ListBox">
             <Setter Property="Margin" Value="0,4,0,0" />
-            <Setter Property="Padding" Value="0,0,0,88" />
+            <Setter Property="Padding" Value="0,0,0,12" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Wide, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                     <Setter Property="ItemsPanel" Value="{StaticResource TwoColumn}" />
@@ -410,7 +443,7 @@
                     <!-- narrow: compact connection panel, one row like the phone —
                          power button beside status / server / ping, never a big empty circle -->
                     <Border x:Name="SmallHead" Grid.Row="0" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
-                            BorderThickness="1.5" CornerRadius="20" Padding="16,14">
+                            BorderThickness="1.5" CornerRadius="20" Padding="14,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -420,84 +453,93 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Border x:Name="Power" Width="76" Height="76" CornerRadius="38" VerticalAlignment="Center"
+                            <Border x:Name="Power" Width="68" Height="68" CornerRadius="34" VerticalAlignment="Center"
                                     Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
                                     Cursor="Hand" MouseLeftButtonUp="Power_Up" ToolTip="Connect / disconnect">
-                                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="30"
+                                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="27"
                                            Foreground="#8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="20" FontWeight="SemiBold"
+                            <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="19" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="13"
-                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                                <WrapPanel Margin="0,9,0,0">
-                                    <StackPanel x:Name="SmallMetrics" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,8,6">
-                                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,4" Margin="0,0,8,0">
-                                            <StackPanel>
-                                                <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="#8A8A8A" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                                <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="12.5"
+                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                <!-- ping / duration stay visible so the certificate badge
+                                     under the ping value is never hidden -->
+                                <StackPanel x:Name="SmallMetrics" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,3" Margin="0,0,8,0">
+                                        <StackPanel>
+                                            <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="#8A8A8A" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,1,0,0">
+                                                <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" VerticalAlignment="Center" />
+                                                <Border x:Name="SmallCertChip" BorderThickness="1" CornerRadius="7" Padding="6,1"
+                                                        Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                                        ToolTipService.InitialShowDelay="300">
+                                                    <TextBlock x:Name="SmallCertText" FontSize="9.5" FontWeight="Bold" />
+                                                </Border>
                                             </StackPanel>
-                                        </Border>
-                                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,4">
-                                            <StackPanel>
-                                                <TextBlock x:Name="SmallDurationText" Text="00:00" Foreground="White" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                                <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,1,0,0" />
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                    <Border x:Name="SmallCertChip" BorderThickness="1.5" CornerRadius="11" Padding="10,4"
-                                            VerticalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed">
-                                        <TextBlock x:Name="SmallCertText" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Border>
-                                </WrapPanel>
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,3">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="SmallDurationText" Text="00:00" Foreground="White" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                             <TextBlock x:Name="ErrText" Grid.Row="1" Grid.ColumnSpan="2" Foreground="#FF5252" FontSize="12.5"
-                                       TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+                                       TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
                         </Grid>
                     </Border>
 
                     <!-- wide: connection strip -->
                     <Border x:Name="Hero" Grid.Row="0" Visibility="Collapsed"
-                            Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="20" Padding="24,22">
+                            Background="#0B0B0B" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="20" Padding="20,16">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="104" Height="104" CornerRadius="52" Background="{StaticResource Card}" BorderThickness="3"
+                            <Border Width="88" Height="88" CornerRadius="44" BorderThickness="3"
+                                    Background="{Binding Background, ElementName=Power}"
                                     BorderBrush="{Binding BorderBrush, ElementName=Power}" VerticalAlignment="Center"
                                     Cursor="Hand" MouseLeftButtonUp="Power_Up" ToolTip="Connect / disconnect">
-                                <TextBlock Text="{Binding Text, ElementName=PowerIcon}" FontFamily="Segoe MDL2 Assets" FontSize="40"
+                                <TextBlock Text="{Binding Text, ElementName=PowerIcon}" FontFamily="Segoe MDL2 Assets" FontSize="36"
                                            Foreground="{Binding Foreground, ElementName=PowerIcon}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="22,0,16,0" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Margin="20,0,16,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Text, ElementName=Status}" Foreground="{Binding Foreground, ElementName=Status}"
-                                           FontSize="27" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                           FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding Text, ElementName=SubText}" Foreground="#8A8A8A" FontSize="13.5"
-                                           Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
-                                <StackPanel x:Name="HeroMetrics" Orientation="Horizontal" Margin="0,13,0,0" Visibility="Collapsed">
-                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7" Margin="0,0,8,0">
+                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                <!-- ping / duration stay visible so the certificate badge
+                                     under the ping value is never hidden -->
+                                <StackPanel x:Name="HeroMetrics" Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="12,5" Margin="0,0,8,0">
                                         <StackPanel>
                                             <TextBlock x:Name="HeroPingText" Text="- ms" Foreground="#8A8A8A" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                            <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                                                <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                                                <Border x:Name="HeroCertChip" BorderThickness="1" CornerRadius="7" Padding="6,1"
+                                                        Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                                        ToolTipService.InitialShowDelay="300">
+                                                    <TextBlock x:Name="HeroCertText" FontSize="9.5" FontWeight="Bold" />
+                                                </Border>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
-                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7">
-                                        <StackPanel>
+                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="12,5">
+                                        <StackPanel VerticalAlignment="Center">
                                             <TextBlock x:Name="HeroDurationText" Text="00:00" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                             <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
-                                <Border x:Name="HeroCertChip" BorderThickness="1.5" CornerRadius="12" Padding="12,4"
-                                        HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed">
-                                    <TextBlock x:Name="HeroCertText" FontSize="12" FontWeight="SemiBold" />
-                                </Border>
                                 <TextBlock Text="{Binding Text, ElementName=ErrText}" Visibility="{Binding Visibility, ElementName=ErrText}"
-                                           Foreground="#FF5252" FontSize="12.5" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                           Foreground="#FF5252" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0" />
                             </StackPanel>
                             <Button x:Name="HeroPower" Grid.Column="2" Content="Connect" Style="{StaticResource PillLight}"
                                     Height="44" Padding="30,0" VerticalAlignment="Center" Click="HeroPower_Click" />
@@ -513,21 +555,22 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="ToolbarLabel" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="SERVERS" FontSize="12" FontWeight="Bold" Foreground="#6F6F6F" VerticalAlignment="Center" />
                             <TextBlock x:Name="NodeCount" Text="0 nodes" FontSize="12" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
+                        <Border x:Name="FilterBox" Grid.Column="1" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
                                 BorderThickness="1.5" CornerRadius="19" Padding="3" Margin="14,0,0,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="FilterAll" Style="{StaticResource SegBtn}" Content="All" Tag="all" Click="Filter_Click" />
                                 <Button x:Name="FilterFav" Style="{StaticResource SegBtn}" Content="Favorites" Tag="fav" Click="Filter_Click" />
                             </StackPanel>
                         </Border>
-                        <Button x:Name="ToolbarPing" Grid.Column="3" Style="{StaticResource PillGhost}" Content="Ping all"
-                                Margin="0,0,10,0" Visibility="Collapsed" Click="PingAll_Click" />
-                        <Button x:Name="AddWide" Grid.Column="4" Content="+  Add" Style="{StaticResource PillLight}"
-                                Height="42" Visibility="Collapsed" Click="AddWide_Click" />
+                        <Button x:Name="AddButton" Grid.Column="2" Style="{StaticResource AddBtn}" Content="&#xE710;"
+                                Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="Add server"
+                                AutomationProperties.Name="Add server" Click="Add_Click" />
+                        <Button x:Name="ToolbarPing" Grid.Column="4" Style="{StaticResource PillGhost}" Content="Ping all"
+                                Visibility="Collapsed" Click="PingAll_Click" />
                     </Grid>
 
                     <Grid Grid.Row="2">
@@ -810,14 +853,6 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- narrow window: the white Add pill -->
-                <Border x:Name="Fab" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Height="56" CornerRadius="28"
-                        Background="White" Cursor="Hand" Padding="18,0,22,0" MouseLeftButtonUp="Fab_Up">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="Black" VerticalAlignment="Center" />
-                        <TextBlock Text="Add" Foreground="Black" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
             </Grid>
 
             <!-- narrow window: bottom navigation, like the phone — icon over a short label -->

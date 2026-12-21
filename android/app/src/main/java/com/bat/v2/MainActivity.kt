@@ -36,6 +36,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Diagnose
@@ -44,6 +45,8 @@ import com.bat.v2.core.LinkParser
 import com.bat.v2.core.Server
 import com.bat.v2.core.SubAutoUpdate
 import com.bat.v2.core.Subscription
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
@@ -210,17 +213,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun bindCertChip(chipId: Int, iconId: Int, textId: Int, s: Server?, long: Boolean) {
+    /**
+     * Certificate state chip. On the connection panel it is the compact badge
+     * ("U·A" for Unverified Allowed), tucked under the ping while connected
+     * and centred while there is no ping row; in Diagnostics it keeps the
+     * long wording. Either way the contentDescription spells the state out
+     * in full. Display only — an unverified certificate still always passes.
+     */
+    private fun bindCertChip(chipId: Int, iconId: Int, textId: Int, s: Server?,
+                             compact: Boolean, underPing: Boolean = false) {
         val chip = findViewById<View>(chipId)
         if (s == null) { chip.visibility = View.GONE; return }
         val cert = CertUi.of(s)
         chip.visibility = View.VISIBLE
         chip.setBackgroundResource(cert.bgRes)
+        chip.contentDescription = cert.description
+        if (compact) (chip.layoutParams as? LinearLayout.LayoutParams)?.gravity =
+            if (underPing) Gravity.END else Gravity.CENTER_HORIZONTAL
         findViewById<ImageView>(iconId).apply {
             setImageResource(cert.iconRes); setColorFilter(getColor(cert.colorRes))
         }
         findViewById<TextView>(textId).apply {
-            text = if (long) cert.long else cert.short
+            text = if (compact) cert.badge else cert.long
             setTextColor(getColor(cert.colorRes))
         }
     }
@@ -238,7 +252,8 @@ class MainActivity : AppCompatActivity() {
                 val bad = Guard.health == -1
                 tvStatus.text = if (bad) "Connected (no response)" else "Connected"
                 tvStatus.setTextColor(if (bad) getColor(R.color.warn) else white)
-                imgPower.setColorFilter(white)
+                // solid green disc while connected, black glyph on it
+                imgPower.setColorFilter(getColor(R.color.bg))
             }
             busy -> {
                 tvStatus.text = "Connecting…"; tvStatus.setTextColor(white); imgPower.setColorFilter(white)
@@ -248,7 +263,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.btnPower).apply {
-            setBackgroundResource(if (connected) R.drawable.bg_power_on else R.drawable.bg_power)
+            setBackgroundResource(when {
+                connected -> R.drawable.bg_power_on      // green
+                busy -> R.drawable.bg_power_busy          // white ring + spinning arc
+                else -> R.drawable.bg_power               // plain dark ring
+            })
             contentDescription = if (connected || busy) "Disconnect" else "Connect"
         }
         // spinning arc around the power button while connecting
@@ -268,7 +287,7 @@ class MainActivity : AppCompatActivity() {
         }
         val p = s?.let { Guard.pings[it.id] }
         tvSub.text = when {
-            s == null -> "No server selected. Tap + Add to bring one in."
+            s == null -> "No server selected. Tap + to bring one in."
             connected -> "via ${ServerBadge.displayName(s.name)} · ${s.protocol.uppercase()} · ${s.network}/${s.security}"
             busy -> "to ${ServerBadge.displayName(s.name)}"
             else -> "Selected: ${ServerBadge.displayName(s.name)}"
@@ -284,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(getColor(if (p != null && p > 0) R.color.ok else R.color.grey))
             }
         } else metrics.visibility = View.GONE
-        bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, long = true)
+        bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, compact = true, underPing = connected)
         if (tab == 2) renderDiagHeader(s)
         // redraw the list only when something it shows changed (this function also runs every second for the metrics)
         val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size * 7 +
@@ -342,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvEmpty).apply {
             visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
             text = when {
-                servers.isEmpty() -> "No servers here yet.\nTap + Add to bring one in."
+                servers.isEmpty() -> "No servers here yet.\nTap + to bring one in."
                 favOnly -> "No favorites yet.\nTap the star on a server to keep it here."
                 else -> ""
             }
@@ -692,7 +711,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvDiagSub).text = if (s == null)
             "No server selected. Add one on the Servers tab first."
         else "Checking ${ServerBadge.displayName(s.name)} · ${s.address}:${s.port}"
-        bindCertChip(R.id.diagCertChip, R.id.imgDiagCert, R.id.tvDiagCert, s, long = true)
+        bindCertChip(R.id.diagCertChip, R.id.imgDiagCert, R.id.tvDiagCert, s, compact = false)
     }
 
     private fun renderDiag() {
@@ -1095,28 +1114,107 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------- add / edit / delete
+    /**
+     * The six ways to bring a server in, as a rounded bottom sheet: one
+     * comfortable row per option (icon, title, one-line description)
+     * instead of the bare system list. The actions are unchanged.
+     */
     private fun showAddMenu() {
-        val items = arrayOf("Paste from clipboard", "Type a link", "Scan QR", "Import file", "New empty server", "Add subscription")
-        AlertDialog.Builder(this).setItems(items) { _, which ->
-            when (which) {
-                0 -> {
-                    val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val t = cb.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-                    if (t.isNullOrBlank()) toast("Clipboard is empty") else importText(t)
-                }
-                1 -> {
-                    val et = EditText(this).apply { hint = "vless:// vmess:// trojan:// ss:// or a subscription link"; setSingleLine(false); setTextColor(getColor(R.color.white)) }
-                    AlertDialog.Builder(this).setTitle("Link").setView(et)
-                        .setPositiveButton("Add") { _, _ -> importText(et.text.toString()) }
-                        .setNegativeButton("Cancel", null).show()
-                }
-                2 -> qrLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setBeepEnabled(false).setOrientationLocked(false).setPrompt("Scan server QR"))
-                3 -> filePicker.launch("*/*")
-                4 -> openEdit(null)
-                5 -> addSubscription()
+        val options = listOf(
+            Triple(R.drawable.ic_clipboard, "Paste from clipboard", "Import a link you already copied"),
+            Triple(R.drawable.ic_link, "Type a link", "A server link, or a subscription link"),
+            Triple(R.drawable.ic_qr, "Scan QR", "Point the camera at a server QR code"),
+            Triple(R.drawable.ic_import, "Import file", "Open a file that holds server links"),
+            Triple(R.drawable.ic_edit, "New empty server", "Fill in the details yourself"),
+            Triple(R.drawable.ic_subs, "Add subscription", "A server list that keeps itself updated")
+        )
+        val sheet = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_bottom_sheet)
+            setPadding(dp(20), dp(10), dp(20), dp(26))
+        }
+        root.addView(View(this).apply { setBackgroundResource(R.drawable.bg_sheet_handle) },
+            LinearLayout.LayoutParams(dp(40), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
+            })
+        root.addView(TextView(this).apply {
+            text = "Add server"; textSize = 20f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.white))
+        })
+        root.addView(TextView(this).apply {
+            text = "Bring a server in, or start a subscription."
+            textSize = 13f; setTextColor(getColor(R.color.grey))
+            setPadding(0, dp(4), 0, dp(14))
+        })
+        options.forEachIndexed { i, (icon, title, desc) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(64)
+                setBackgroundResource(R.drawable.bg_add_option)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true; isFocusable = true
+                // one spoken label per row: title plus its description
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = "$title. $desc"
+                setOnClickListener { sheet.dismiss(); onAddOption(i) }
             }
-        }.show()
+            row.addView(ImageView(this).apply {
+                setImageResource(icon); setColorFilter(getColor(R.color.white))
+                setBackgroundResource(R.drawable.bg_icon_circle)
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            texts.addView(TextView(this).apply {
+                text = title; textSize = 15.5f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.white))
+            })
+            texts.addView(TextView(this).apply {
+                text = desc; textSize = 12.5f; setTextColor(getColor(R.color.grey))
+                setPadding(0, dp(2), 0, 0)
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(14) })
+            row.addView(TextView(this).apply {
+                text = "›"; textSize = 20f; setTextColor(getColor(R.color.faint))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+            root.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { if (i > 0) topMargin = dp(8) })
+        }
+        // scrollable, so every option stays reachable on short screens
+        val scroll = NestedScrollView(this).apply { addView(root) }
+        sheet.setContentView(scroll)
+        // let the sheet's rounded top corners show against the dim behind it
+        (scroll.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.show()
+    }
+
+    private fun onAddOption(which: Int) {
+        when (which) {
+            0 -> {
+                val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val t = cb.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+                if (t.isNullOrBlank()) toast("Clipboard is empty") else importText(t)
+            }
+            1 -> {
+                val et = EditText(this).apply { hint = "vless:// vmess:// trojan:// ss:// or a subscription link"; setSingleLine(false); setTextColor(getColor(R.color.white)) }
+                AlertDialog.Builder(this).setTitle("Link").setView(et)
+                    .setPositiveButton("Add") { _, _ -> importText(et.text.toString()) }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            2 -> qrLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setBeepEnabled(false).setOrientationLocked(false).setPrompt("Scan server QR"))
+            3 -> filePicker.launch("*/*")
+            4 -> openEdit(null)
+            5 -> addSubscription()
+        }
     }
 
     private fun importText(text: String) {

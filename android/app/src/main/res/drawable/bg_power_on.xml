@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Connected: solid green, same green as a good ping. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/card_selected" />
-    <stroke android:width="3dp" android:color="@color/white" />
+    <solid android:color="@color/ok" />
+    <stroke android:width="3dp" android:color="@color/ok" />
 </shape>

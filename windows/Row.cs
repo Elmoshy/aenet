@@ -51,6 +51,12 @@ public class Row : INotifyPropertyChanged
     public string CertShort => IsReality ? "Reality" : IsPinned ? "Pinned" : IsTls ? "Unverified cert · allowed" : "No TLS";
     public string CertLong => IsReality ? "REALITY · no certificate check" : IsPinned ? "Certificate pinned"
         : IsTls ? "Unverified certificate · allowed by your setting" : "No TLS certificate";
+    // tiny badge under the ping in the connection panel; the full wording
+    // lives in the tooltip so the state is shortened, never hidden
+    public string CertBadge => IsReality ? "Reality" : IsPinned ? "Pinned" : IsTls ? "U\u00B7A" : "No TLS";
+    public string CertTooltip => IsTls && !IsPinned
+        ? "Unverified Allowed (U\u00B7A) \u2014 unverified certificate. The connection still passes by your setting; \u00C6NET shows the state but never blocks it."
+        : CertLong + ". " + CertDescription;
     public string CertTitle => IsReality ? "REALITY" : IsPinned ? "Certificate pinned"
         : IsTls ? "Unverified certificate" : "No TLS certificate";
     public string CertDescription => IsReality
@@ -67,7 +73,8 @@ public class Row : INotifyPropertyChanged
         Recompute();
         N(nameof(Title)); N(nameof(CountryCode)); N(nameof(CountryBrush)); N(nameof(ChipVisibility));
         N(nameof(Detail)); N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush));
-        N(nameof(CertShort)); N(nameof(CertLong)); N(nameof(CertTitle)); N(nameof(CertDescription));
+        N(nameof(CertShort)); N(nameof(CertLong)); N(nameof(CertBadge)); N(nameof(CertTooltip));
+        N(nameof(CertTitle)); N(nameof(CertDescription));
         N(nameof(CertBrush)); N(nameof(CertBg)); N(nameof(CertBorder));
     }
 

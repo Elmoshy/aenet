@@ -139,7 +139,7 @@ public partial class MainWindow : Window
             guard.Stop();
             tray.Dispose();
         };
-        Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press Add" : "", "");
+        Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
         RefreshChrome();
         PaintFilter();
         ShowView("servers");
@@ -165,14 +165,24 @@ public partial class MainWindow : Window
         if (detail.Length > 0) SubText.Text = detail;
         else if (state == "Disconnected")
             SubText.Text = Lb.SelectedItem is Row sel ? $"Selected: {sel.Title}"
-                : rows.Count == 0 ? "No server yet. Copy a link then press Add" : "Select a server";
+                : rows.Count == 0 ? "No server yet. Copy a link then press +" : "Select a server";
         ErrText.Text = error;
         ErrText.Visibility = error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // black/white identity: connected lights the ring white, amber only while working
-        var color = state == "Connected" ? "#FFFFFF" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
+        // black/white identity, with state colour only on the connect controls:
+        // clear green when connected, amber while connecting/retrying/switching,
+        // back to the plain ring and white pill when disconnected
+        bool connected = state == "Connected";
+        bool working = on && !connected;
+        var color = connected ? "#2ECC71" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
         Status.Foreground = B(color);
-        PowerIcon.Foreground = B(color);
+        PowerIcon.Foreground = B(connected ? "#000000" : color);
+        Power.Background = B(connected ? "#2ECC71" : working ? "#1A1405" : "#0B0B0B");
         Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
+        if (HeroPower != null)
+        {
+            HeroPower.Background = B(connected ? "#2ECC71" : working ? "#FFB300" : "#FFFFFF");
+            HeroPower.Foreground = B("#000000");
+        }
 
         if (state == "Connected")
         {
@@ -184,9 +194,10 @@ public partial class MainWindow : Window
             clock.Stop();
             guardServers = null;
         }
-        var metrics = connectedSince != null ? Visibility.Visible : Visibility.Collapsed;
-        if (HeroMetrics != null) HeroMetrics.Visibility = metrics;
-        if (SmallMetrics != null) SmallMetrics.Visibility = metrics;
+        // ping/duration stay on show even disconnected: the certificate badge
+        // sits under the ping value and must never be hidden
+        if (HeroMetrics != null) HeroMetrics.Visibility = Visibility.Visible;
+        if (SmallMetrics != null) SmallMetrics.Visibility = Visibility.Visible;
         UpdateDuration();
         RefreshCert();
     }
@@ -208,9 +219,11 @@ public partial class MainWindow : Window
     // Breakpoint 900. Wide (>= 900, incl. maximized): sidebar + connection
     // strip + two card columns, unchanged. Narrow (< 900, down to the 360
     // minimum): one column like the phone — compact connection panel, server
-    // cards in a single scrolling column, Add pill above a bottom navigation
+    // cards in a single scrolling column, a small + by the filters, bottom navigation
     // bar. At 420 and 600 the same narrow layout simply breathes wider; the
-    // panel text ellipsizes instead of pushing anything off the edge.
+    // panel text ellipsizes instead of pushing anything off the edge. The
+    // small + beside All / Favorites is the only Add entry in both layouts;
+    // narrow drops the SERVERS label so filters + + fit at 360 wide.
     void ApplyLayout()
     {
         bool wide = ActualWidth >= WideFrom;
@@ -221,10 +234,10 @@ public partial class MainWindow : Window
         SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
         Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        AddWide.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        ToolbarLabel.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        FilterBox.Margin = wide ? new Thickness(14, 0, 0, 0) : new Thickness(0);
         ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 12, 16, 0);
         ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 16, 0, 10);
-        Fab.Visibility = !wide && currentView == "servers" ? Visibility.Visible : Visibility.Collapsed;
         UpdateFade();
     }
 
@@ -304,7 +317,7 @@ public partial class MainWindow : Window
         int visible = rows.Count(r => !favoritesOnly || r.S.Favorite);
         EmptyText.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = rows.Count == 0
-            ? "No servers here yet.\nUse Add to bring one in."
+            ? "No servers here yet.\nUse + to bring one in."
             : "No favorites yet.\nTap the star on a server to pin it here.";
 
         RefreshCert();
@@ -328,10 +341,11 @@ public partial class MainWindow : Window
             if (sel == null) continue;
             chip.Background = sel.CertBg;
             chip.BorderBrush = sel.CertBorder;
-            // the compact narrow panel gets the short wording so the chip
-            // fits beside the ping instead of overflowing the card
-            text.Text = ReferenceEquals(chip, SmallCertChip) ? sel.CertShort : sel.CertLong;
+            // tiny badge under the ping (U\u00B7A = Unverified Allowed); the
+            // full certificate state is in the tooltip, never hidden
+            text.Text = sel.CertBadge;
             text.Foreground = sel.CertBrush;
+            chip.ToolTip = sel.CertTooltip;
         }
         CertBoxTitle.Text = sel?.CertTitle ?? "No server selected";
         CertBoxText.Text = sel?.CertDescription ?? "Add a server to see its certificate state here.";
@@ -908,7 +922,7 @@ public partial class MainWindow : Window
         var (ok, bad) = LinkParser.ParseAll(t);
         if (ok.Count == 0)
         {
-            ShowInfo(bad.Count > 0 ? bad[0] : "Copy a vless / vmess / trojan / ss link first then press Add", true);
+            ShowInfo(bad.Count > 0 ? bad[0] : "Copy a vless / vmess / trojan / ss link first then press +", true);
             return;
         }
         ShowInfo($"Added {AddServers(ok)} server(s)");
@@ -1084,9 +1098,7 @@ public partial class MainWindow : Window
         m.IsOpen = true;
     }
 
-    void Fab_Up(object s, MouseButtonEventArgs e) => ShowAddMenu(Fab, PlacementMode.Top);
-
-    void AddWide_Click(object s, RoutedEventArgs e) => ShowAddMenu(AddWide, PlacementMode.Bottom);
+    void Add_Click(object s, RoutedEventArgs e) => ShowAddMenu(AddButton, PlacementMode.Bottom);
 
     void ShowAddMenu(FrameworkElement anchor, PlacementMode mode) => ShowMenu(anchor, mode,
         ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile),

@@ -9,25 +9,46 @@ import com.bat.v2.core.Server
  */
 object CertUi {
 
-    class State(val short: String, val long: String, val colorRes: Int, val bgRes: Int, val iconRes: Int)
+    /**
+     * [short] is the chip on a server card, [long] the line in Diagnostics.
+     * [badge] is the tiny label on the connection panel (under the ping),
+     * and [description] its full contentDescription, so the compact badge
+     * never hides what the state means — "U·A" still reads out in full.
+     */
+    class State(val short: String, val long: String, val badge: String, val description: String,
+                val colorRes: Int, val bgRes: Int, val iconRes: Int)
 
     fun of(s: Server): State = when {
         s.security == "reality" ->
-            State("Reality", "REALITY · no certificate check", R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+            State("Reality", "REALITY · no certificate check", "Reality",
+                "REALITY: no certificate check",
+                R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
         s.security != "tls" ->
             if (s.protocol == "ss")
-                State("Cipher", "Encrypted by the Shadowsocks cipher", R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+                State("Cipher", "Encrypted by the Shadowsocks cipher", "Cipher",
+                    "Encrypted by the Shadowsocks cipher: no TLS certificate",
+                    R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
             else
-                State("No TLS", "No TLS encryption", R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+                State("No TLS", "No TLS encryption", "No TLS",
+                    "No TLS encryption",
+                    R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
         s.pin.isNotBlank() ->
-            State("Pinned cert", "Certificate pinned", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+            State("Pinned cert", "Certificate pinned", "Pinned",
+                "Certificate pinned",
+                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
         s.vcn.isNotBlank() ->
-            State("Verified by name", "Certificate verified by name", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+            State("Verified by name", "Certificate verified by name", "Verified",
+                "Certificate verified by name",
+                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
         s.autoPin || Prefs.autoPin ->
-            State("Unverified cert · allowed", "Unverified certificate · allowed by your setting",
+            State("Unverified cert · allowed", "Unverified certificate · allowed by your setting", "U·A",
+                "U·A, Unverified Allowed: the certificate could not be verified, " +
+                    "and the connection is allowed anyway",
                 R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
         else ->
-            State("Cert check on", "Certificate check on", R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+            State("Cert check on", "Certificate check on", "Cert on",
+                "Certificate check is on",
+                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
     }
 }
 
