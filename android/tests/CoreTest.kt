@@ -106,6 +106,35 @@ fun main() {
     val subRt = Subscription.fromMap(Json.parse(Json.write(Subscription(name = "n", url = "https://x/y", updated = 5L).toMap())) as Map<*, *>)
     check("subscription round trip", subRt.name == "n" && subRt.url == "https://x/y" && subRt.updated == 5L)
 
+    // ---- subscription auto-update schedule
+    val hour = 3600_000L
+    val now = 100 * hour
+    check("auto: options and default", SubAutoUpdate.OPTIONS_HOURS == listOf(0, 1, 3, 4, 5, 6, 12, 24) && SubAutoUpdate.DEFAULT_HOURS == 6)
+    check("auto: unknown interval falls back to default", SubAutoUpdate.normalize(2) == 6 && SubAutoUpdate.normalize(-1) == 6 && SubAutoUpdate.normalize(0) == 0)
+    check("auto: off is never due", !SubAutoUpdate.isDue(0L, now, 0) && !SubAutoUpdate.isDue(now - 100 * hour, now, 0))
+    check("auto: never updated is due", SubAutoUpdate.isDue(0L, now, 6))
+    check("auto: due exactly at the interval", SubAutoUpdate.isDue(now - 6 * hour, now, 6) && !SubAutoUpdate.isDue(now - 6 * hour + 1, now, 6))
+    check("auto: each chosen interval is honoured", SubAutoUpdate.OPTIONS_HOURS.filter { it > 0 }.all { h ->
+        SubAutoUpdate.isDue(now - h * hour, now, h) && !SubAutoUpdate.isDue(now - h * hour + 60_000L, now, h)
+    })
+    check("auto: future timestamp is not due", !SubAutoUpdate.isDue(now + hour, now, 1))
+    check("auto: next due", SubAutoUpdate.nextDue(now - 2 * hour, now, 6) == now + 4 * hour &&
+        SubAutoUpdate.nextDue(now - 7 * hour, now, 6) == null &&
+        SubAutoUpdate.nextDue(now - 2 * hour, now, 0) == null &&
+        SubAutoUpdate.nextDue(0L, now, 6) == null)
+    val dueSubs = listOf(
+        Subscription(name = "fresh", url = "https://x/1", updated = now - hour),
+        Subscription(name = "stale", url = "https://x/2", updated = now - 7 * hour),
+        Subscription(name = "never", url = "https://x/3", updated = 0L))
+    check("auto: due picks only stale/never", SubAutoUpdate.due(dueSubs, now, 6).map { it.name } == listOf("stale", "never"))
+    check("auto: labels", SubAutoUpdate.label(0) == "Off" && SubAutoUpdate.label(1) == "Every 1 hour" && SubAutoUpdate.label(24) == "Every 24 hours")
+    check("auto: summary off / empty / due / waiting",
+        SubAutoUpdate.summary(dueSubs, now, 0).startsWith("Off") &&
+        SubAutoUpdate.summary(emptyList(), now, 6) == "Every 6 hours · no subscriptions yet" &&
+        SubAutoUpdate.summary(dueSubs, now, 6) == "Every 6 hours · last updated 1 h ago · next update due now" &&
+        SubAutoUpdate.summary(listOf(dueSubs[0]), now, 6) == "Every 6 hours · last updated 1 h ago · next update in 5 h")
+    check("auto: summary never shows the link", !SubAutoUpdate.summary(dueSubs, now, 6).contains("https://"))
+
     // ---- certificate name matching
     check("host match exact", CertFetcher.matchHost("server.example.com", "SERVER.example.com"))
     check("host match wildcard one label", CertFetcher.matchHost("*.example.com", "a.example.com") && !CertFetcher.matchHost("*.example.com", "a.b.example.com") && !CertFetcher.matchHost("*.example.com", "example.com"))

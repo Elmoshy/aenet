@@ -1,6 +1,7 @@
 package com.bat.v2
 
 import android.content.Context
+import com.bat.v2.core.SubAutoUpdate
 
 /** App settings. */
 object Prefs {
@@ -54,4 +55,13 @@ object Prefs {
         set(v) { sp().edit().putString("dnsSecondary", v.trim()).apply() }
 
     fun dnsServers(): List<String> = listOf(dnsPrimary, dnsSecondary).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * How often subscriptions refresh themselves, in hours: one of
+     * [SubAutoUpdate.OPTIONS_HOURS] (0 = Off). Default 6 hours. Runs while the
+     * app process is alive and on open when due; see SubUpdater.
+     */
+    var subAutoUpdateHours: Int
+        get() = SubAutoUpdate.normalize(sp().getInt("subAutoUpdateHours", SubAutoUpdate.DEFAULT_HOURS))
+        set(v) { sp().edit().putInt("subAutoUpdateHours", SubAutoUpdate.normalize(v)).apply() }
 }

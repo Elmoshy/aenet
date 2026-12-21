@@ -39,6 +39,18 @@ public partial class MainWindow : Window
     readonly DispatcherTimer clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     bool diagRunning;
 
+    // subscription auto-update: chosen interval + last success per subscription
+    // (keyed by a hash of the link, never the link itself). The timer keeps
+    // running while the window is hidden in the tray.
+    readonly SubscriptionUpdateSettings subSettings = SubscriptionUpdateStore.Load();
+    readonly DispatcherTimer subTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+    bool subBusy;               // one subscription refresh at a time, manual or automatic
+    bool applyingSubSettings;   // setting the combo from code must not save again
+    // the exact server objects Guard is connected through; after a subscription
+    // refresh replaces the rows, their pings are still pushed for these objects
+    // (matched by identity) so failover keeps choosing by measured ping
+    List<Server> guardServers;
+
     /// True when the window is wide enough for the two column layout. Every layout switch hangs off this.
     public static readonly DependencyProperty WideProperty =
         DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -68,6 +80,7 @@ public partial class MainWindow : Window
         CollectionViewSource.GetDefaultView(rows).Filter =
             o => !favoritesOnly || (o is Row r && r.S.Favorite);
         clock.Tick += (_, __) => UpdateDuration();
+        subTimer.Tick += async (_, __) => await CheckSubscriptionAutoUpdateAsync();
         var loaded = Store.Load();
         int savedIndex = Store.LoadSelected();
         int selectedIndex = loaded.Count == 0 || savedIndex < 0
@@ -122,6 +135,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(new Action(AskExit));
                 return;
             }
+            subTimer.Stop();
             guard.Stop();
             tray.Dispose();
         };
@@ -132,6 +146,10 @@ public partial class MainWindow : Window
         ApplyLayout();
         Loaded += async (_, _) =>
         {
+            subTimer.Start();
+            // opening check: refresh now if the chosen period already passed
+            // (or never ran); quiet, and it never blocks the window
+            await CheckSubscriptionAutoUpdateAsync();
             await Task.Delay(1800);
             await CheckForUpdatesAsync(false);
         };
@@ -164,6 +182,7 @@ public partial class MainWindow : Window
         {
             connectedSince = null;
             clock.Stop();
+            guardServers = null;
         }
         var metrics = connectedSince != null ? Visibility.Visible : Visibility.Collapsed;
         if (HeroMetrics != null) HeroMetrics.Visibility = metrics;
@@ -186,8 +205,12 @@ public partial class MainWindow : Window
         if (SmallPingText != null) { SmallPingText.Text = ping; SmallPingText.Foreground = pingBrush; }
     }
 
-    // wide: sidebar + connection strip + two card columns.
-    // narrow: header + compact navigation + connection panel + one column + Add pill.
+    // Breakpoint 900. Wide (>= 900, incl. maximized): sidebar + connection
+    // strip + two card columns, unchanged. Narrow (< 900, down to the 360
+    // minimum): one column like the phone — compact connection panel, server
+    // cards in a single scrolling column, Add pill above a bottom navigation
+    // bar. At 420 and 600 the same narrow layout simply breathes wider; the
+    // panel text ellipsizes instead of pushing anything off the edge.
     void ApplyLayout()
     {
         bool wide = ActualWidth >= WideFrom;
@@ -200,6 +223,7 @@ public partial class MainWindow : Window
         ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         AddWide.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 12, 16, 0);
+        ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 16, 0, 10);
         Fab.Visibility = !wide && currentView == "servers" ? Visibility.Visible : Visibility.Collapsed;
         UpdateFade();
     }
@@ -285,6 +309,7 @@ public partial class MainWindow : Window
 
         RefreshCert();
         RefreshSettings();
+        RefreshSubSettings();
         var sel = Lb.SelectedItem as Row;
         DiagServerText.Text = sel == null
             ? "Select a server first."
@@ -303,7 +328,9 @@ public partial class MainWindow : Window
             if (sel == null) continue;
             chip.Background = sel.CertBg;
             chip.BorderBrush = sel.CertBorder;
-            text.Text = sel.CertLong;
+            // the compact narrow panel gets the short wording so the chip
+            // fits beside the ping instead of overflowing the card
+            text.Text = ReferenceEquals(chip, SmallCertChip) ? sel.CertShort : sel.CertLong;
             text.Foreground = sel.CertBrush;
         }
         CertBoxTitle.Text = sel?.CertTitle ?? "No server selected";
@@ -345,13 +372,119 @@ public partial class MainWindow : Window
     void SettingsLog_Click(object s, RoutedEventArgs e) => ShowLog();
     void SettingsAbout_Click(object s, RoutedEventArgs e) => ShowAbout();
 
+    // ---------------------------------------------------------------- subscription auto-update
+    List<string> SubUrls() =>
+        rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().ToList();
+
+    SubscriptionUpdateRecord SubRecord(string url, bool create = false)
+    {
+        var key = SubscriptionAutoUpdate.KeyFor(url);
+        if (!subSettings.Records.TryGetValue(key, out var record) && create)
+            subSettings.Records[key] = record = new SubscriptionUpdateRecord();
+        return record;
+    }
+
+    void SaveSubSettings(string keepUrl = null)
+    {
+        // drop stamps of subscriptions that no longer exist; what remains is
+        // hashes and times only, never a link. keepUrl covers a subscription
+        // being added right now, whose servers are not in the list yet.
+        var live = new HashSet<string>(SubUrls().Select(SubscriptionAutoUpdate.KeyFor));
+        if (keepUrl != null) live.Add(SubscriptionAutoUpdate.KeyFor(keepUrl));
+        foreach (var key in subSettings.Records.Keys.Where(k => !live.Contains(k)).ToList())
+            subSettings.Records.Remove(key);
+        SubscriptionUpdateStore.Save(subSettings);
+    }
+
+    static string FormatWhen(DateTime utc)
+    {
+        var local = utc.ToLocalTime();
+        return local.Date == DateTime.Today
+            ? $"today {local:HH:mm}"
+            : local.Date == DateTime.Today.AddDays(1)
+                ? $"tomorrow {local:HH:mm}"
+                : $"{local:d MMM HH:mm}";
+    }
+
+    // the chosen period plus last / next refresh, in Settings and on the
+    // Subscriptions page; times only, never the secret link
+    void RefreshSubSettings()
+    {
+        if (SubIntervalCombo == null) return;
+        int hours = SubscriptionAutoUpdate.Normalize(subSettings.IntervalHours);
+        applyingSubSettings = true;
+        try
+        {
+            foreach (ComboBoxItem item in SubIntervalCombo.Items)
+                if (int.TryParse(item.Tag as string, out var h) && h == hours)
+                    SubIntervalCombo.SelectedItem = item;
+        }
+        finally { applyingSubSettings = false; }
+
+        var urls = SubUrls();
+        var now = DateTime.UtcNow;
+        var successes = urls.Select(u => SubRecord(u)?.LastSuccessUtc)
+            .Where(t => t != null).Select(t => t.Value).ToList();
+        string last = successes.Count == 0 ? "never" : FormatWhen(successes.Max());
+        string detail;
+        if (urls.Count == 0)
+            detail = "No subscriptions yet.";
+        else if (hours == 0)
+            detail = $"Automatic updates are off. Last updated: {last}.";
+        else
+        {
+            var next = urls
+                .Select(u => SubscriptionAutoUpdate.NextDueUtc(SubRecord(u), now, hours))
+                .Where(t => t != null).Select(t => t.Value).Min();
+            detail = $"Last updated: {last}. Next automatic update: " +
+                     (next <= now ? "due now" : FormatWhen(next)) + ".";
+        }
+        SubStatusText.Text = detail;
+        SubAutoText.Text = detail;
+        SubAutoBtn.Content = "Auto update: " +
+            SubscriptionAutoUpdate.DescribeInterval(hours).ToLowerInvariant();
+    }
+
+    async void SubInterval_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (applyingSubSettings) return;
+        if (SubIntervalCombo.SelectedItem is not ComboBoxItem item ||
+            !int.TryParse(item.Tag as string, out var hours)) return;
+        subSettings.IntervalHours = SubscriptionAutoUpdate.Normalize(hours);
+        SaveSubSettings();
+        RefreshSubSettings();
+        // a shorter period may already be due; check right away instead of
+        // waiting for the next timer tick
+        await CheckSubscriptionAutoUpdateAsync();
+    }
+
+    void SubAuto_Click(object s, RoutedEventArgs e) => ShowView("settings");
+
+    /// Refreshes every subscription whose period has passed. Quiet by
+    /// design: no dialogs, no error text, old servers stay on failure, and
+    /// the live connection (Guard's own snapshot) is never touched.
+    async Task CheckSubscriptionAutoUpdateAsync()
+    {
+        int hours = SubscriptionAutoUpdate.Normalize(subSettings.IntervalHours);
+        // IsEnabled is false while a modal dialog (edit server, confirm) is
+        // open; never swap the list under it — the next tick retries
+        if (hours == 0 || subBusy || !IsEnabled) return;
+        var now = DateTime.UtcNow;
+        var due = SubUrls()
+            .Where(u => SubscriptionAutoUpdate.IsDue(SubRecord(u), now, hours))
+            .ToList();
+        foreach (var url in due)
+            await SubscribeAsync(url, quiet: true);
+        if (due.Count > 0) RefreshSubSettings();
+    }
+
     // subscription cards are derived from the servers that carry a subscription
     // url; only the host is shown, never the full (secret) link
     void RebuildSubs()
     {
         if (SubsList == null) return;
         SubsList.Children.Clear();
-        var urls = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().ToList();
+        var urls = SubUrls();
         SubsEmpty.Visibility = urls.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var url in urls)
         {
@@ -362,10 +495,13 @@ public partial class MainWindow : Window
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var texts = new StackPanel();
             texts.Children.Add(new TextBlock { Text = host, Foreground = Brushes.White, FontSize = 15.5, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+            var updated = SubRecord(url)?.LastSuccessUtc;
             texts.Children.Add(new TextBlock
             {
-                Text = count == 1 ? "1 server" : $"{count} servers",
-                Foreground = B("#8A8A8A"), FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0)
+                Text = (count == 1 ? "1 server" : $"{count} servers") +
+                       (updated == null ? " · not updated yet" : $" · updated {FormatWhen(updated.Value)}"),
+                Foreground = B("#8A8A8A"), FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0),
+                TextWrapping = TextWrapping.Wrap
             });
             grid.Children.Add(texts);
             var update = new Button
@@ -622,6 +758,9 @@ public partial class MainWindow : Window
         Topmost = true;       // makes Windows really bring it to the front
         Topmost = false;
         Focus();
+        // the timer already runs in the tray; this also catches a period that
+        // passed while the machine slept
+        _ = CheckSubscriptionAutoUpdateAsync();
     }
 
     void Power_Up(object s, MouseButtonEventArgs e)
@@ -636,7 +775,8 @@ public partial class MainWindow : Window
         }
         int index = rows.IndexOf(sel);
         Store.SaveSelected(index);
-        guard.Start(rows.Select(r => r.S).ToList(), index, PingSnapshot());
+        guardServers = rows.Select(r => r.S).ToList();
+        guard.Start(guardServers, index, PingSnapshot());
     }
 
     // the latest known ping per server, exactly as the rows show it: null while
@@ -646,6 +786,13 @@ public partial class MainWindow : Window
     {
         var snapshot = new Dictionary<Server, int?>();
         foreach (var r in rows) snapshot[r.S] = r.PingMs;
+        // Guard may still hold server objects a subscription refresh replaced
+        // in the list; give those objects the ping of their identical row so
+        // failover (lowest ping over 30 Mbps) keeps working after a refresh
+        if (guardServers != null)
+            foreach (var s in guardServers)
+                if (!snapshot.ContainsKey(s))
+                    snapshot[s] = rows.FirstOrDefault(r => r.S.SameAs(s))?.PingMs;
         return snapshot;
     }
 
@@ -786,11 +933,28 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowInfo(ex.Message, true); }
     }
 
-    async Task<bool> SubscribeAsync(string url)
+    /// Fetches one subscription and replaces its servers. The old servers
+    /// are removed only after the new list arrived and parsed, so any
+    /// failure keeps them. Servers that stay keep their pin, fragment,
+    /// auto-pin, favorite, measured ping and place in the list (so a ping
+    /// ordering survives); brand-new servers go to the end. The selected
+    /// server is re-selected by identity, and a live connection is never
+    /// touched: Guard keeps its own snapshot. quiet = automatic refresh:
+    /// no messages at all, success or failure.
+    async Task<bool> SubscribeAsync(string url, bool quiet = false)
     {
+        if (subBusy)
+        {
+            if (!quiet) ShowInfo("A subscription update is already running");
+            return false;
+        }
+        subBusy = true;
         try
         {
             if (!url.StartsWith("http://") && !url.StartsWith("https://")) throw new FormatException("not an http link");
+            var record = SubRecord(url, create: true);
+            record.LastAttemptUtc = DateTime.UtcNow;
+            SaveSubSettings(url);
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("BatV2/1.0");
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
@@ -813,6 +977,8 @@ public partial class MainWindow : Window
             var text = body.ToString();
             var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(text));
             if (ok.Count == 0) throw new FormatException("no servers in this subscription");
+
+            var beforeRows = rows.ToList();
             var selectedServer = (Lb.SelectedItem as Row)?.S;
             var old = rows.Where(r => r.S.Sub == url).Select(r => r.S).ToList();
             bool selectedWasInSubscription = selectedServer != null &&
@@ -823,17 +989,42 @@ public partial class MainWindow : Window
             foreach (var sv in ok)
             {
                 sv.Sub = url;
-                var o = old.FirstOrDefault(x => x.SameAs(sv));      // keep the pins and fragment choice of servers that stay
+                var o = old.FirstOrDefault(x => x.SameAs(sv));      // keep the choices of servers that stay
                 if (o != null)
                 {
                     if (sv.Pin.Length == 0) sv.Pin = o.Pin;
                     sv.Fragment |= o.Fragment;
+                    sv.AutoPin = o.AutoPin;
                     sv.Favorite = o.Favorite;
                 }
             }
             AddServers(ok);
 
-            if (selectedWasInSubscription)
+            // carry the measured ping over to the replacement row (a finished
+            // measurement only, never a stuck "..."), then put every server
+            // that existed before back in its old place
+            foreach (var r in rows)
+            {
+                var before = beforeRows.FirstOrDefault(x => x.S.SameAs(r.S));
+                if (before != null && (before.PingMs.HasValue || before.Ping == "fail"))
+                    r.Ping = before.Ping;
+            }
+            if (old.Count > 0)
+            {
+                var ordered = rows
+                    .OrderBy(r =>
+                    {
+                        int i = beforeRows.FindIndex(x => x.S.SameAs(r.S));
+                        return i >= 0 ? i : beforeRows.Count + rows.IndexOf(r);
+                    })
+                    .ToList();
+                var keep = selectedWasInSubscription
+                    ? rows.FirstOrDefault(r => r.S.SameAs(selectedServer))
+                    : Lb.SelectedItem as Row;
+                ReorderRows(ordered, keep);
+                if (keep != null) Lb.SelectedItem = keep;
+            }
+            else if (selectedWasInSubscription)
             {
                 var replacement = rows.FirstOrDefault(r => r.S.SameAs(selectedServer));
                 if (replacement != null)
@@ -842,11 +1033,25 @@ public partial class MainWindow : Window
                     Store.SaveSelected(rows.IndexOf(replacement));
                 }
             }
+            PushPings();
+            RefreshChrome();
 
-            ShowInfo($"Subscription: {ok.Count} server(s)");
+            record.LastSuccessUtc = DateTime.UtcNow;
+            record.LastAttemptUtc = record.LastSuccessUtc;
+            SaveSubSettings(url);
+            RefreshSubSettings();
+            if (SubsPage.Visibility == Visibility.Visible) RebuildSubs();
+            if (!quiet) ShowInfo($"Subscription: {ok.Count} server(s)");
             return true;
         }
-        catch (Exception ex) { ShowInfo(ex.Message, true); return false; }
+        catch (Exception ex)
+        {
+            // old servers are still in the list; automatic refresh stays
+            // silent and retries after the cooldown, never in a nag loop
+            if (!quiet) ShowInfo(ex.Message, true);
+            return false;
+        }
+        finally { subBusy = false; }
     }
 
     async void Sub_Click(object s, RoutedEventArgs e)
@@ -857,7 +1062,7 @@ public partial class MainWindow : Window
 
     async void UpdateSubs_Click(object s, RoutedEventArgs e)
     {
-        var urls = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().ToList();
+        var urls = SubUrls();
         if (urls.Count == 0) { ShowInfo("No subscriptions yet"); return; }
         ShowInfo("Updating...");
         int ok = 0;

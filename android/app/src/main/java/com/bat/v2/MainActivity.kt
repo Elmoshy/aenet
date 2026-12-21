@@ -42,7 +42,7 @@ import com.bat.v2.core.Diagnose
 import com.bat.v2.core.LinkBuilder
 import com.bat.v2.core.LinkParser
 import com.bat.v2.core.Server
-import com.bat.v2.core.Subs
+import com.bat.v2.core.SubAutoUpdate
 import com.bat.v2.core.Subscription
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
@@ -82,7 +82,6 @@ class MainActivity : AppCompatActivity() {
     // bottom navigation: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
     private var tab = 0
     private var favOnly = false
-    private val updatingSubs = mutableSetOf<String>()
     private var diagRunning = false
     private var diagSteps: List<Diagnose.Step> = emptyList()
     private var diagVerdict: String? = null
@@ -161,10 +160,8 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
 
-        // refresh subscriptions that are older than 12 hours
-        val stale = store.loadSubs().filter { System.currentTimeMillis() - it.updated > 12 * 3600_000L }
-        if (stale.isNotEmpty()) updateSubs(stale, silent = true)
-
+        // due subscriptions refresh themselves: SubUpdater checked at process
+        // start and re-checks on resume, on the interval from Settings
         refreshList()
         showTab(tab)
         render()
@@ -180,6 +177,15 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         Guard.onChange = { runOnUiThread { render() } }
+        // an automatic update may start/finish while this screen is visible
+        SubUpdater.onChanged = {
+            if (!isDestroyed) {
+                reload()   // also redraws the subscriptions page when it is showing
+                if (tab == 3) buildSettings()
+            }
+        }
+        // coming back to the app counts as opening it: update what is due
+        SubUpdater.reschedule()
         // settings may have changed on the full settings screen
         if (tab == 3) buildSettings()
         if (tab == 1) refreshSubsPage()
@@ -189,6 +195,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         Guard.onChange = null
+        SubUpdater.onChanged = null
         super.onPause()
     }
 
@@ -861,38 +868,22 @@ class MainActivity : AppCompatActivity() {
         updateSubs(listOf(sub), silent = false)
     }
 
+    /**
+     * Manual update (the automatic one lives in SubUpdater and never toasts).
+     * A failure keeps the old servers; only this manual path reports back.
+     */
     private fun updateSubs(only: List<Subscription>?, silent: Boolean) {
         val subs = only ?: store.loadSubs()
         if (subs.isEmpty()) { if (!silent) toast("No subscriptions yet"); return }
-        updatingSubs.addAll(subs.map { it.id })
+        val started = SubUpdater.update(subs) { count, errors ->
+            if (isDestroyed) return@update
+            reload()
+            if (tab == 1) refreshSubsPage()
+            if (!silent) toast("Updated $count servers" + if (errors > 0) ", $errors failed (see the log)" else "")
+        }
+        if (!started) { if (!silent) toast("Already updating…"); return }
         if (tab == 1) refreshSubsPage()
         if (!silent) toast("Updating...")
-        pool.execute {
-            var count = 0
-            var errors = 0
-            for (sb in subs) {
-                try {
-                    val body = Net.fetch(sb.url, Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED)
-                    val incoming = Subs.parse(body, sb.id)
-                    if (incoming.isEmpty()) throw IllegalStateException("no servers in the answer")
-                    store.update { Subs.merge(it, sb.id, incoming) }
-                    val now = System.currentTimeMillis()
-                    store.saveSubs(store.loadSubs().map { if (it.id == sb.id) it.copy(updated = now) else it })
-                    count += incoming.size
-                    AppLog.add("subscription ${sb.name}: ${incoming.size} servers")
-                } catch (e: Exception) {
-                    errors++
-                    AppLog.add("subscription ${sb.name}: ${e.message ?: e.toString()}")
-                }
-            }
-            runOnUiThread {
-                updatingSubs.removeAll(subs.map { it.id }.toSet())
-                if (isDestroyed) return@runOnUiThread
-                reload()
-                if (tab == 1) refreshSubsPage()
-                if (!silent || errors > 0) toast("Updated $count servers" + if (errors > 0) ", $errors failed (see the log)" else "")
-            }
-        }
     }
 
     private fun relativeTime(ts: Long): String {
@@ -913,6 +904,26 @@ class MainActivity : AppCompatActivity() {
         box.removeAllViews()
         val subs = store.loadSubs()
         findViewById<View>(R.id.btnUpdateSubs).visibility = if (subs.isEmpty()) View.GONE else View.VISIBLE
+        // auto-update state on top; tapping it opens the same picker as Settings
+        val autoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true; isFocusable = true
+            setOnClickListener { SubUpdater.showIntervalPicker(this@MainActivity) { refreshSubsPage() } }
+        }
+        autoCard.addView(TextView(this).apply {
+            text = "Auto-update"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.white))
+        })
+        autoCard.addView(TextView(this).apply {
+            text = SubAutoUpdate.summary(subs, System.currentTimeMillis(), Prefs.subAutoUpdateHours) +
+                "\nRuns while ÆNET is open or its process is alive; if Android stopped the app, due subscriptions update on the next open. Tap to change."
+            textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(3), 0, 0)
+        })
+        box.addView(autoCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(12) })
         if (subs.isEmpty()) {
             box.addView(TextView(this).apply {
                 text = "No subscriptions yet.\nAdd one and its servers will keep themselves updated."
@@ -940,7 +951,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.white)); maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(8), 0)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val busy = sb.id in updatingSubs
+            val busy = sb.id in SubUpdater.updatingIds
             top.addView(TextView(this).apply {
                 text = if (busy) "Updating…" else "Update"
                 textSize = 13f; typeface = Typeface.DEFAULT_BOLD
@@ -958,9 +969,18 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { confirmDeleteSub(sb) }
             }, LinearLayout.LayoutParams(dp(38), dp(38)))
             card.addView(top)
-            val host = try { URI(sb.url).host ?: sb.url } catch (e: Exception) { sb.url }
+            // host only, never the full (secret) subscription link
+            val host = try { URI(sb.url).host ?: "subscription" } catch (e: Exception) { "subscription" }
+            val now = System.currentTimeMillis()
+            val nextAt = SubAutoUpdate.nextDue(sb.updated, now, Prefs.subAutoUpdateHours)
+            val nextPart = when {
+                Prefs.subAutoUpdateHours == 0 -> ""
+                busy -> "\nAuto-update: updating now"
+                nextAt != null -> "\nNext auto-update: ${SubAutoUpdate.inFuture(nextAt, now)}"
+                else -> "\nNext auto-update: due now"
+            }
             card.addView(TextView(this).apply {
-                text = "$host · ${servers.count { it.sub == sb.id }} servers\nLast updated: ${relativeTime(sb.updated)}"
+                text = "$host · ${servers.count { it.sub == sb.id }} servers\nLast updated: ${relativeTime(sb.updated)}$nextPart"
                 textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(8), 0, 0)
             })
             box.addView(card, LinearLayout.LayoutParams(
@@ -974,6 +994,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Delete") { _, _ ->
                 store.saveSubs(store.loadSubs().filter { it.id != sb.id })
                 store.update { l -> l.filter { it.sub != sb.id } }
+                SubUpdater.reschedule()
                 reload()
                 if (tab == 1) refreshSubsPage()
             }.setNegativeButton("Cancel", null).show()
@@ -1053,6 +1074,13 @@ class MainActivity : AppCompatActivity() {
             { Prefs.keepAlive }) { Prefs.keepAlive = it }
         settingsSwitch(c, "Start after reboot", "Reconnect to the last server when the phone restarts",
             { Prefs.startOnBoot }) { Prefs.startOnBoot = it }
+
+        c = settingsSection(root, "Subscriptions")
+        settingsRow(c, "Auto-update subscriptions",
+            SubAutoUpdate.summary(store.loadSubs(), System.currentTimeMillis(), Prefs.subAutoUpdateHours) +
+                ". Runs while ÆNET is open or its process is alive; if Android stopped the app, due subscriptions update on the next open.") {
+            SubUpdater.showIntervalPicker(this) { buildSettings() }
+        }
 
         c = settingsSection(root, "More")
         settingsRow(c, "DNS, battery & kill switch",

@@ -19,11 +19,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import com.bat.v2.core.SubAutoUpdate
 
 /** Settings screen, built in code: sections with rows on the same black cards as the main screen. */
 class SettingsActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private var batterySub: TextView? = null
+    private var subAutoSub: TextView? = null
     private var dnsPrimarySub: TextView? = null
     private var dnsSecondarySub: TextView? = null
 
@@ -66,6 +68,15 @@ class SettingsActivity : AppCompatActivity() {
             openOrToast(Intent(Settings.ACTION_VPN_SETTINGS))
         }
 
+        // ---- subscriptions
+        c = section("Subscriptions")
+        subAutoSub = row(c, "Auto-update subscriptions", subAutoSummary()) {
+            SubUpdater.showIntervalPicker(this) { subAutoSub?.text = subAutoSummary() }
+        }
+        note("Auto-update runs while ÆNET is open or its process is alive (for example while the VPN is connected). " +
+            "If Android stops the app, nothing updates in the background; due subscriptions update the next time you open ÆNET. " +
+            "A failed update keeps the old servers and never interrupts a live connection.")
+
         // ---- DNS
         c = section("DNS")
         dnsPrimarySub = row(c, "DNS primary", Prefs.dnsPrimary) { askDns(true) }
@@ -77,11 +88,22 @@ class SettingsActivity : AppCompatActivity() {
         note("DNS requests travel through the tunnel, so your provider does not see them.")
     }
 
+    private fun subAutoSummary(): String =
+        SubAutoUpdate.summary(Store(this).loadSubs(), System.currentTimeMillis(), Prefs.subAutoUpdateHours)
+
     override fun onResume() {
         super.onResume()
+        subAutoSub?.text = subAutoSummary()
+        // keep the summary fresh if an automatic update lands while this screen is open
+        SubUpdater.onChanged = { subAutoSub?.text = subAutoSummary() }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         batterySub?.text = if (pm.isIgnoringBatteryOptimizations(packageName)) "Allowed. Android will not stop the app (recommended)"
         else "Not allowed. Tap to let the app run in the background without Android stopping it"
+    }
+
+    override fun onPause() {
+        SubUpdater.onChanged = null
+        super.onPause()
     }
 
     // ------------------------------------------------------------------ building blocks
