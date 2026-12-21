@@ -417,17 +417,21 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- narrow window header -->
-            <Grid x:Name="NarrowHead" Grid.Row="0" Height="48" Margin="16,8,6,0">
+            <!-- narrow window header, like Android: wordmark + platform on the
+                 left, refresh / more on the right (delete-all lives in Settings) -->
+            <Grid x:Name="NarrowHead" Grid.Row="0" Margin="18,12,8,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="ÆNET" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="ÆNET" Foreground="White" FontSize="23" FontWeight="Bold" />
+                    <TextBlock Text="WINDOWS" Foreground="#8A8A8A" FontSize="10" FontWeight="SemiBold" Margin="1,1,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" ToolTip="Ping all" Click="PingAll_Click" />
-                    <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Delete all" Click="DeleteAll_Click" />
-                    <Button Style="{StaticResource IconBtn}" Content="&#xE712;" ToolTip="More" Click="More_Click" />
+                    <Button Style="{StaticResource IconBtn}" Content="⋮" FontFamily="Segoe UI Symbol" FontSize="20"
+                            ToolTip="More" Click="More_Click" />
                 </StackPanel>
             </Grid>
 
@@ -440,57 +444,60 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- narrow: compact connection panel, one row like the phone —
-                         power button beside status / server / ping, never a big empty circle -->
+                    <!-- narrow: Android connection card — big power circle in the
+                         centre, status and via-line centred under it, then one
+                         compact metrics row. Windows measures no live traffic
+                         rate, so the row is Duration / Ping / certificate badge
+                         (U·A) and never an invented download/upload speed.
+                         The metrics row hides while disconnected, like Android. -->
                     <Border x:Name="SmallHead" Grid.Row="0" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
-                            BorderThickness="1.5" CornerRadius="20" Padding="14,12">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Border x:Name="Power" Width="68" Height="68" CornerRadius="34" VerticalAlignment="Center"
+                            BorderThickness="1.5" CornerRadius="24" Padding="18,20,18,18">
+                        <StackPanel>
+                            <Border x:Name="Power" Width="124" Height="124" CornerRadius="62" HorizontalAlignment="Center"
                                     Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
                                     Cursor="Hand" MouseLeftButtonUp="Power_Up" ToolTip="Connect / disconnect">
-                                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="27"
+                                <TextBlock x:Name="PowerIcon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="48"
                                            Foreground="#8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="19" FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="12.5"
-                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                                <!-- ping / duration stay visible so the certificate badge
-                                     under the ping value is never hidden -->
-                                <StackPanel x:Name="SmallMetrics" Orientation="Horizontal" Margin="0,8,0,0">
-                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,3" Margin="0,0,8,0">
-                                        <StackPanel>
-                                            <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="#8A8A8A" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,1,0,0">
-                                                <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" VerticalAlignment="Center" />
-                                                <Border x:Name="SmallCertChip" BorderThickness="1" CornerRadius="7" Padding="6,1"
-                                                        Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
-                                                        ToolTipService.InitialShowDelay="300">
-                                                    <TextBlock x:Name="SmallCertText" FontSize="9.5" FontWeight="Bold" />
-                                                </Border>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="11" Padding="10,3">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="SmallDurationText" Text="00:00" Foreground="White" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                            <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,1,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
+                            <TextBlock x:Name="Status" Text="Disconnected" Foreground="#8A8A8A" FontSize="24" FontWeight="SemiBold"
+                                       TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,16,0,0" />
+                            <TextBlock x:Name="SubText" Foreground="#8A8A8A" FontSize="13"
+                                       TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                            <StackPanel x:Name="SmallMetrics" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="12"
+                                        MinWidth="82" Padding="10,5" Margin="0,0,8,0">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SmallDurationText" Text="00:00" Foreground="White" FontSize="13.5"
+                                                   FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="DURATION" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="12"
+                                        MinWidth="82" Padding="10,5" Margin="0,0,8,0">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="#8A8A8A" FontSize="13.5"
+                                                   FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <!-- certificate badge as its own metric pill; the full
+                                     wording stays in the tooltip, never hidden -->
+                                <Border x:Name="SmallCertChip" BorderThickness="1.5" CornerRadius="12"
+                                        MinWidth="82" Padding="10,5" Visibility="Collapsed"
+                                        ToolTipService.InitialShowDelay="300">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SmallCertText" FontSize="13.5" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Text="CERT" Foreground="#6F6F6F" FontSize="9" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
-                            <TextBlock x:Name="ErrText" Grid.Row="1" Grid.ColumnSpan="2" Foreground="#FF5252" FontSize="12.5"
-                                       TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
-                        </Grid>
+                            <TextBlock x:Name="ErrText" Foreground="#FF5252" FontSize="12.5" TextAlignment="Center"
+                                       TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+                        </StackPanel>
                     </Border>
 
                     <!-- wide: connection strip -->
@@ -546,18 +553,21 @@
                         </Grid>
                     </Border>
 
-                    <!-- toolbar -->
+                    <!-- toolbar: SERVERS + count on the left in both layouts.
+                         Wide keeps filter / small + beside the label and Ping all
+                         on the right; narrow moves filter + small + to the right,
+                         like Android (ApplyLayout reassigns the columns). -->
                     <Grid x:Name="ToolbarGrid" Grid.Row="1" Margin="2,24,13,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel x:Name="ToolbarLabel" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="SERVERS" FontSize="12" FontWeight="Bold" Foreground="#6F6F6F" VerticalAlignment="Center" />
-                            <TextBlock x:Name="NodeCount" Text="0 nodes" FontSize="12" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="NodeCount" Text="0" FontSize="12" Foreground="#8A8A8A" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                         <Border x:Name="FilterBox" Grid.Column="1" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
                                 BorderThickness="1.5" CornerRadius="19" Padding="3" Margin="14,0,0,0" VerticalAlignment="Center">
@@ -603,8 +613,9 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
+                                                <!-- one fixed flag-chip size/corner in both layouts, like Android -->
                                                 <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
-                                                        BorderThickness="1" CornerRadius="7" Height="24" MinWidth="38" Padding="7,0"
+                                                        BorderThickness="1" CornerRadius="6" Width="40" Height="25" Padding="0"
                                                         Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
                                                     <TextBlock Text="{Binding CountryCode}" FontSize="10.5" FontWeight="Bold" Foreground="#F4F4F4"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -613,16 +624,30 @@
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             </Grid>
                                             <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
-                                                    FontFamily="Segoe UI Symbol" FontSize="20" Width="38" Height="38"
+                                                    FontFamily="Segoe UI Symbol" FontSize="20" Width="34" Height="38"
                                                     Background="Transparent" BorderThickness="0" Cursor="Hand"
                                                     ToolTip="Toggle favorite" PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown" Click="Favorite_Click" />
                                             <TextBlock Grid.Column="2" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
-                                                       FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                       FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0" />
                                         </Grid>
-                                        <TextBlock Text="{Binding Detail}" Foreground="#8A8A8A" FontSize="12" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" />
+                                        <!-- protocol · host on the left (ellipsizes first),
+                                             transport pinned right so it is never cut at 360 -->
+                                        <Grid Margin="0,7,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding DetailLeft}" Foreground="#8A8A8A" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Transport}" Foreground="#8A8A8A" FontSize="12" Margin="12,0,0,0" />
+                                        </Grid>
+                                        <!-- short certificate badge (U·A); full wording in the tooltip -->
                                         <Border Background="{Binding CertBg}" BorderBrush="{Binding CertBorder}" BorderThickness="1.5"
-                                                CornerRadius="11" Padding="11,3" HorizontalAlignment="Left" Margin="0,9,0,0">
-                                            <TextBlock Text="{Binding CertShort}" Foreground="{Binding CertBrush}" FontSize="11.5" FontWeight="SemiBold" />
+                                                CornerRadius="11" Padding="10,3" HorizontalAlignment="Left" Margin="0,9,0,0"
+                                                ToolTip="{Binding CertTooltip}" ToolTipService.InitialShowDelay="300">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="7" Height="7" Fill="{Binding CertBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBlock Text="{Binding CertShort}" Foreground="{Binding CertBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
                                         </Border>
                                         <!-- actions only on the selected card -->
                                         <Border BorderBrush="#1E1E1E" BorderThickness="0,1,0,0" Margin="0,9,0,0" Padding="0,6,0,0">
@@ -648,9 +673,14 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
 
-                        <TextBlock x:Name="EmptyText" Foreground="#8A8A8A" FontSize="14" TextAlignment="Center" TextWrapping="Wrap"
-                                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="30,36,30,0"
-                                   IsHitTestVisible="False" Visibility="Collapsed" />
+                        <!-- Android empty state: dashed outline box, centred text -->
+                        <Grid x:Name="EmptyBox" Height="98" VerticalAlignment="Top" Margin="0,4,0,0"
+                              IsHitTestVisible="False" Visibility="Collapsed">
+                            <Rectangle Stroke="#2E2E2E" StrokeThickness="1.5" StrokeDashArray="4 4"
+                                       RadiusX="16" RadiusY="16" Fill="Transparent" />
+                            <TextBlock x:Name="EmptyText" Foreground="#8A8A8A" FontSize="14" TextAlignment="Center" TextWrapping="Wrap"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0" />
+                        </Grid>
 
                         <!-- the list has no scrollbar; this fade is the only sign that there is more below -->
                         <Border x:Name="Fade" Height="40" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
@@ -855,38 +885,59 @@
 
             </Grid>
 
-            <!-- narrow window: bottom navigation, like the phone — icon over a short label -->
-            <Border x:Name="NarrowNav" Grid.Row="2" Background="#070707" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0">
-                <Grid Margin="6,5,6,7">
+            <!-- narrow window: bottom navigation like Android — stacked
+                 servers / subscription waves / diagnose pulse / gear, full
+                 labels (Subscriptions, never Subs). Icons are drawn shapes
+                 so they match Android instead of the nearest font glyph;
+                 they inherit the button foreground the code paints. -->
+            <Border x:Name="NarrowNav" Grid.Row="2" Background="#000000" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0">
+                <Grid Margin="6,4,6,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="NNavServers" Grid.Column="0" Style="{StaticResource NavBtn}" Tag="servers" Click="Nav_Click"
-                            FontSize="11" Padding="2,7" Margin="2,0">
+                            FontSize="10.5" Padding="2,6" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="&#xE705;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" />
+                            <Grid Width="22" Height="22" HorizontalAlignment="Center">
+                                <Border BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" BorderThickness="1.7" CornerRadius="3" Height="9" VerticalAlignment="Top">
+                                    <Ellipse Width="3" Height="3" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
+                                </Border>
+                                <Border BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" BorderThickness="1.7" CornerRadius="3" Height="9" VerticalAlignment="Bottom">
+                                    <Ellipse Width="3" Height="3" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
+                                </Border>
+                            </Grid>
                             <TextBlock Text="Servers" Margin="0,4,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NNavSubs" Grid.Column="1" Style="{StaticResource NavBtn}" Tag="subs" Click="Nav_Click"
-                            FontSize="11" Padding="2,7" Margin="2,0">
+                            FontSize="10.5" Padding="2,6" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" />
-                            <TextBlock Text="Subs" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                            <Canvas Width="22" Height="22" HorizontalAlignment="Center">
+                                <Ellipse Canvas.Left="2" Canvas.Top="16" Width="4.5" Height="4.5" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Path Data="M4,11 A7.5,7.5 0 0 1 11.5,18.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Path Data="M4,4.5 A14,14 0 0 1 18,18.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
+                            <TextBlock Text="Subscriptions" Margin="0,4,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NNavDiag" Grid.Column="2" Style="{StaticResource NavBtn}" Tag="diag" Click="Nav_Click"
-                            FontSize="11" Padding="2,7" Margin="2,0">
+                            FontSize="10.5" Padding="2,6" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" />
+                            <Canvas Width="22" Height="22" HorizontalAlignment="Center">
+                                <Polyline Points="1,11 6,11 8.5,4.5 12,17.5 14.5,11 21,11" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
                             <TextBlock Text="Diagnose" Margin="0,4,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NNavSettings" Grid.Column="3" Style="{StaticResource NavBtn}" Tag="settings" Click="Nav_Click"
-                            FontSize="11" Padding="2,7" Margin="2,0">
+                            FontSize="10.5" Padding="2,6" Margin="2,0">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" />
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="19" Height="22"
+                                       HorizontalAlignment="Center" TextAlignment="Center" />
                             <TextBlock Text="Settings" Margin="0,4,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>

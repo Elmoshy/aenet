@@ -24,7 +24,7 @@ class ServerAdapter(
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val card: View = v.findViewById(R.id.card)
-        val badge: TextView = v.findViewById(R.id.tvBadge)
+        val badge: FlagBadgeView = v.findViewById(R.id.flagBadge)
         val liveDot: View = v.findViewById(R.id.liveDot)
         val name: TextView = v.findViewById(R.id.tvName)
         val proto: TextView = v.findViewById(R.id.tvProto)
@@ -55,7 +55,7 @@ class ServerAdapter(
 
         val code = ServerBadge.code(s.name)
         h.badge.visibility = if (code == null) View.GONE else View.VISIBLE
-        h.badge.text = code ?: ""
+        h.badge.setCountryCode(code)
         h.liveDot.visibility = if (s.id == connectedId()) View.VISIBLE else View.GONE
         h.name.text = ServerBadge.displayName(s.name)
         h.proto.text = s.protocol.uppercase()

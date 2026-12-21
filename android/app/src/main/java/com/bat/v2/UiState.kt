@@ -57,6 +57,8 @@ object ServerBadge {
      * Two-letter country code for the card badge, taken only from what the name itself says:
      * a flag emoji (🇩🇪) or a leading code token ("DE Frankfurt", "[NL] Amsterdam").
      * Returns null when the name carries no country — the badge is then hidden, never guessed.
+     * The badge itself is drawn by FlagBadgeView from FlagSpecs data, never from the
+     * emoji: some device fonts render flag emoji as bare letters instead of a flag.
      */
     fun code(name: String): String? {
         // flag emoji = two regional-indicator symbols U+1F1E6..U+1F1FF

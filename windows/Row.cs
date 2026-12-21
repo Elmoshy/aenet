@@ -39,6 +39,10 @@ public class Row : INotifyPropertyChanged
 
     public string Detail => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port} · {S.Network}/{S.Security}" +
         (S.Fragment ? " · frag" : "");
+    // card detail line, split like Android: protocol · host ellipsizes on the
+    // left while the transport stays pinned on the right, even at 360 wide
+    public string DetailLeft => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port}";
+    public string Transport => $"{S.Network}/{S.Security}" + (S.Fragment ? " · frag" : "");
     public string FavoriteGlyph => S.Favorite ? "★" : "☆";
     public Brush FavoriteBrush => S.Favorite ? White : B("#6F6F6F");
 
@@ -48,7 +52,9 @@ public class Row : INotifyPropertyChanged
     bool IsTls => S.Security == "tls";
     bool IsReality => S.Security == "reality";
     bool IsPinned => IsTls && S.Pin.Length > 0;
-    public string CertShort => IsReality ? "Reality" : IsPinned ? "Pinned" : IsTls ? "Unverified cert · allowed" : "No TLS";
+    // short badge on the card in both layouts; U·A = Unverified Allowed,
+    // with the full wording in CertTooltip / CertLong, never hidden
+    public string CertShort => IsReality ? "Reality" : IsPinned ? "Pinned cert" : IsTls ? "U\u00B7A" : "No TLS";
     public string CertLong => IsReality ? "REALITY · no certificate check" : IsPinned ? "Certificate pinned"
         : IsTls ? "Unverified certificate · allowed by your setting" : "No TLS certificate";
     // tiny badge under the ping in the connection panel; the full wording
@@ -72,7 +78,8 @@ public class Row : INotifyPropertyChanged
     {
         Recompute();
         N(nameof(Title)); N(nameof(CountryCode)); N(nameof(CountryBrush)); N(nameof(ChipVisibility));
-        N(nameof(Detail)); N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush));
+        N(nameof(Detail)); N(nameof(DetailLeft)); N(nameof(Transport));
+        N(nameof(FavoriteGlyph)); N(nameof(FavoriteBrush));
         N(nameof(CertShort)); N(nameof(CertLong)); N(nameof(CertBadge)); N(nameof(CertTooltip));
         N(nameof(CertTitle)); N(nameof(CertDescription));
         N(nameof(CertBrush)); N(nameof(CertBg)); N(nameof(CertBorder));

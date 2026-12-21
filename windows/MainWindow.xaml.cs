@@ -139,7 +139,7 @@ public partial class MainWindow : Window
             guard.Stop();
             tray.Dispose();
         };
-        Apply("Disconnected", rows.Count == 0 ? "No server yet. Copy a link then press +" : "", "");
+        Apply("Disconnected", rows.Count == 0 ? "No server selected. Click + to bring one in." : "", "");
         RefreshChrome();
         PaintFilter();
         ShowView("servers");
@@ -162,22 +162,25 @@ public partial class MainWindow : Window
         if (HeroPower != null) HeroPower.Content = on ? "Disconnect" : "Connect";
         Status.Text = state == "Switching" ? "Switching server" : state;
         tray.SetStatus(Status.Text);
-        if (detail.Length > 0) SubText.Text = detail;
-        else if (state == "Disconnected")
-            SubText.Text = Lb.SelectedItem is Row sel ? $"Selected: {sel.Title}"
-                : rows.Count == 0 ? "No server yet. Copy a link then press +" : "Select a server";
+        if (state == "Disconnected")
+            SubText.Text = detail.Length > 0 ? detail
+                : Lb.SelectedItem is Row sel ? $"Selected: {sel.Title}"
+                : rows.Count == 0 ? "No server selected. Click + to bring one in."
+                : "No server selected. Choose one below.";
+        else if (detail.Length > 0) SubText.Text = FormatVia(detail);
         ErrText.Text = error;
         ErrText.Visibility = error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // black/white identity, with state colour only on the connect controls:
-        // clear green when connected, amber while connecting/retrying/switching,
-        // back to the plain ring and white pill when disconnected
+        // Android identity: the power circle carries the state colour (solid
+        // green connected, amber while connecting/retrying/switching, plain
+        // ring disconnected); the status word itself is white when connected
+        // and grey when disconnected, never green text
         bool connected = state == "Connected";
         bool working = on && !connected;
-        var color = connected ? "#2ECC71" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
+        var color = connected ? "#FFFFFF" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
         Status.Foreground = B(color);
         PowerIcon.Foreground = B(connected ? "#000000" : color);
         Power.Background = B(connected ? "#2ECC71" : working ? "#1A1405" : "#0B0B0B");
-        Power.BorderBrush = B(state == "Disconnected" ? "#262626" : color);
+        Power.BorderBrush = B(connected ? "#2ECC71" : working ? "#FFB300" : "#262626");
         if (HeroPower != null)
         {
             HeroPower.Background = B(connected ? "#2ECC71" : working ? "#FFB300" : "#FFFFFF");
@@ -194,12 +197,39 @@ public partial class MainWindow : Window
             clock.Stop();
             guardServers = null;
         }
-        // ping/duration stay on show even disconnected: the certificate badge
-        // sits under the ping value and must never be hidden
+        // Wide keeps ping/duration/cert on show in every state. Narrow follows
+        // Android: disconnected is just the centred status + subtitle, and the
+        // Duration/Ping/U·A row appears once connecting/connected. The cert
+        // badge still shows on the server card itself while disconnected.
         if (HeroMetrics != null) HeroMetrics.Visibility = Visibility.Visible;
-        if (SmallMetrics != null) SmallMetrics.Visibility = Visibility.Visible;
+        if (SmallMetrics != null)
+            SmallMetrics.Visibility = state == "Disconnected" ? Visibility.Collapsed : Visibility.Visible;
         UpdateDuration();
         RefreshCert();
+    }
+
+    // Guard reports the live server by raw name (flag emoji included, plus a
+    // "(compat TLS n)" suffix on retries). Android shows a centred
+    // "via <name> · <PROTOCOL> · <network>/<security>" line; build the same
+    // from the matching row so failover to another server is named correctly
+    // and no flag letters leak into the text. Display only.
+    string FormatVia(string detail)
+    {
+        var row = rows.FirstOrDefault(r => detail == r.S.Name
+            || detail.StartsWith(r.S.Name + " (compat TLS ", StringComparison.Ordinal));
+        if (row == null)
+        {
+            // server object was replaced by a subscription refresh: strip a
+            // leading flag pair so Windows does not render it as two letters
+            var text = detail.TrimStart();
+            if (text.Length >= 4 && char.IsSurrogatePair(text, 0) && char.IsSurrogatePair(text, 2))
+                text = text.Substring(4).TrimStart();
+            return "via " + text;
+        }
+        var via = $"via {row.Title} · {row.S.Protocol.ToUpperInvariant()} · {row.Transport}";
+        int compat = detail.IndexOf(" (compat TLS ", StringComparison.Ordinal);
+        if (compat >= 0) via += detail.Substring(compat);
+        return via;
     }
 
     void UpdateDuration()
@@ -217,16 +247,18 @@ public partial class MainWindow : Window
     }
 
     // Breakpoint 900. Wide (>= 900, incl. maximized): sidebar + connection
-    // strip + two card columns, unchanged. Narrow (< 900, down to the 360
-    // minimum): one column like the phone — compact connection panel, server
-    // cards in a single scrolling column, a small + by the filters, bottom navigation
-    // bar. At 420 and 600 the same narrow layout simply breathes wider; the
-    // panel text ellipsizes instead of pushing anything off the edge. The
-    // small + beside All / Favorites is the only Add entry in both layouts;
-    // narrow drops the SERVERS label so filters + + fit at 360 wide.
+    // strip + two card columns. Narrow (< 900, down to the 360 minimum) is
+    // the Android layout: wordmark header, centred connection card with a
+    // big power circle, SERVERS + count left with All/Favorites and the
+    // small + on the right, one card column, bottom navigation with full
+    // labels. Checked widths: 360 (power 116, toolbar fits with the label,
+    // "Subscriptions" fits its quarter at 10.5pt), 420 (power 132), 600
+    // (power 144, same column breathing wider), 900 (wide takes over).
+    // Text ellipsizes instead of pushing anything off the edge.
     void ApplyLayout()
     {
-        bool wide = ActualWidth >= WideFrom;
+        double width = ActualWidth > 0 ? ActualWidth : Width;
+        bool wide = width >= WideFrom;
         Wide = wide;
         Rail.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         NarrowHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
@@ -234,10 +266,25 @@ public partial class MainWindow : Window
         SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
         Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        ToolbarLabel.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        // toolbar columns: wide = label | filter | + | spacer | Ping all;
+        // narrow = label | (empty) | (empty) | filter right-aligned | +
+        Grid.SetColumn(FilterBox, wide ? 1 : 3);
+        Grid.SetColumn(AddButton, wide ? 2 : 4);
+        FilterBox.HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         FilterBox.Margin = wide ? new Thickness(14, 0, 0, 0) : new Thickness(0);
-        ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 12, 16, 0);
-        ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 16, 0, 10);
+        ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 10, 16, 0);
+        ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 18, 0, 12);
+        EmptyBox.Margin = wide ? new Thickness(0, 4, 13, 0) : new Thickness(0, 4, 0, 0);
+        // big Android power circle, stepped so 360 keeps room for the list
+        double power = width < 420 ? 116 : width < 560 ? 132 : 144;
+        Power.Width = power;
+        Power.Height = power;
+        Power.CornerRadius = new CornerRadius(power / 2);
+        PowerIcon.FontSize = power * 0.39;
+        // full bottom-nav labels: smaller only where the quarter is tight
+        double navFont = width < 400 ? 10.5 : 11.5;
+        foreach (var btn in new[] { NNavServers, NNavSubs, NNavDiag, NNavSettings })
+            btn.FontSize = navFont;
         UpdateFade();
     }
 
@@ -257,12 +304,21 @@ public partial class MainWindow : Window
             : view == "diag" ? "Diagnostics" : "Settings");
         foreach (var (btn, key) in new[]
         {
-            (NavServers, "servers"), (NavSubs, "subs"), (NavDiag, "diag"), (NavSettings, "settings"),
-            (NNavServers, "servers"), (NNavSubs, "subs"), (NNavDiag, "diag"), (NNavSettings, "settings")
+            (NavServers, "servers"), (NavSubs, "subs"), (NavDiag, "diag"), (NavSettings, "settings")
         })
         {
             bool active = key == view;
             btn.Background = B(active ? "#181818" : "#00000000");
+            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
+        }
+        // bottom navigation like Android: no active pill, white vs grey only
+        foreach (var (btn, key) in new[]
+        {
+            (NNavServers, "servers"), (NNavSubs, "subs"), (NNavDiag, "diag"), (NNavSettings, "settings")
+        })
+        {
+            bool active = key == view;
+            btn.Background = B("#00000000");
             btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
         }
         if (view == "subs") RebuildSubs();
@@ -310,15 +366,15 @@ public partial class MainWindow : Window
     void RefreshChrome()
     {
         if (Lb == null || NodeCount == null) return;
-        NodeCount.Text = rows.Count == 1 ? "1 node" : $"{rows.Count} nodes";
+        NodeCount.Text = rows.Count.ToString(); // "SERVERS 10", like Android
         NavServerCount.Text = rows.Count.ToString();
         NavSubCount.Text = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().Count().ToString();
 
         int visible = rows.Count(r => !favoritesOnly || r.S.Favorite);
-        EmptyText.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyBox.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = rows.Count == 0
             ? "No servers here yet.\nUse + to bring one in."
-            : "No favorites yet.\nTap the star on a server to pin it here.";
+            : "No favorites yet.\nUse the star on a server to pin it here.";
 
         RefreshCert();
         RefreshSettings();
@@ -784,7 +840,9 @@ public partial class MainWindow : Window
         // must never change which server actually connects
         if (Lb.SelectedItem is not Row sel)
         {
-            Apply("Disconnected", rows.Count == 0 ? "Add a server first" : "Select a server first", "");
+            Apply("Disconnected", rows.Count == 0
+                ? "No server selected. Click + to bring one in."
+                : "No server selected. Choose one below.", "");
             return;
         }
         int index = rows.IndexOf(sel);

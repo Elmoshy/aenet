@@ -220,6 +220,30 @@ fun main() {
     check("failover order: fast+ping, then ping, then unmeasured, then failed",
         foOrder == listOf("b", "a", "c", "d", "e", "f", "h", "g"))
 
+    // ---- programmatic flag badge data (no flag emoji: some fonts render them as letters)
+    check("flags: DE and FR drawn", FlagSpecs.isSupported("DE") && FlagSpecs.isSupported("FR"))
+    check("flags: wide coverage", FlagSpecs.supportedCodes.size >= 150)
+    check("flags: every spec parses", FlagSpecs.validateAll().isEmpty())
+    check("flags: no duplicate codes", FlagSpecs.supportedCodes.distinct().size == FlagSpecs.supportedCodes.size)
+    check("flags: UK alias and EU", FlagSpecs.isSupported("UK") && FlagSpecs.isSupported("EU"))
+    check("flags: unknown code falls back", FlagSpecs.specFor("XX") == null && FlagSpecs.specFor("ZZ") == null &&
+        FlagSpecs.specFor(null) == null && FlagSpecs.specFor("") == null)
+    check("flags: code is case-insensitive", FlagSpecs.specFor("de") != null)
+    check("flags: DE is black/red/gold stripes",
+        FlagSpecs.specFor("DE")!!.base.colors == listOf(0xFF000000.toInt(), 0xFFDD0000.toInt(), 0xFFFFCC00.toInt()))
+    check("flags: FR is blue/white/red vertical stripes",
+        FlagSpecs.specFor("FR")!!.base.let { !it.horizontal && it.colors.size == 3 })
+    check("flags: nordic cross present", FlagSpecs.specFor("SE")!!.layers.any { it.kind == FlagSpecs.Kind.NORDIC })
+    check("flags: crescent present", FlagSpecs.specFor("TR")!!.layers.any { it.kind == FlagSpecs.Kind.CRESCENT })
+    check("flags: code text colour follows the flag",
+        FlagSpecs.useLightText(FlagSpecs.specFor("DE")!!) &&      // white on the red stripe
+        !FlagSpecs.useLightText(FlagSpecs.specFor("FR")!!) &&     // dark on the white stripe
+        FlagSpecs.useLightText(FlagSpecs.specFor("JP")!!) &&      // white on the red disc
+        !FlagSpecs.useLightText(FlagSpecs.specFor("FI")!!))       // dark on white/blue
+    check("flags: display names for accessibility",
+        FlagSpecs.displayName("DE") == "Germany (DE)" && FlagSpecs.displayName("FR") == "France (FR)" &&
+        FlagSpecs.displayName("EU") == "European Union (EU)" && FlagSpecs.displayName("XX") == "XX")
+
     println(if (failures == 0) "ALL OK" else "$failures FAILED")
     if (failures != 0) System.exit(1)
 }
