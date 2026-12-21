@@ -650,8 +650,8 @@ public partial class MainWindow : Window
         if (selected != null && rows.Contains(selected))
             Lb.SelectedItem = selected;
 
-        if (Lb.SelectedItem is Row current)
-            Store.SaveSelected(rows.IndexOf(current));
+        if (Lb.SelectedItem is Row selectedRow)
+            Store.SaveSelected(rows.IndexOf(selectedRow));
     }
 
     void Favorite_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
