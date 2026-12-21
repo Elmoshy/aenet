@@ -17,7 +17,7 @@
 
 </div>
 
-ÆNET is a lightweight proxy client for connecting to **your own proxy servers** through the Xray ecosystem. It provides a consistent server-management experience across Android and Windows, with a minimal dark interface, detailed connection status, diagnostics, and tools for managing individual servers and subscriptions.
+ÆNET is a lightweight proxy client for connecting to **your own proxy servers** through the Xray ecosystem. Version 2.0.0 provides a unified server-management experience across Android and Windows, with a minimal dark interface, detailed connection status, diagnostics, and tools for managing individual servers and subscriptions. A narrow Windows window uses the same phone-like layout as Android.
 
 ÆNET is a client application — **it does not sell, provide, or operate proxy servers**. You must supply server links or subscription URLs from a provider you trust.
 
@@ -52,14 +52,17 @@
 - **Four proxy protocols:** VLESS, VMess, Trojan, and Shadowsocks
 - **Modern connection options:** TLS, Reality, Vision flow, and multiple Xray transports
 - **Fast server import:** paste share links, scan QR codes on Android, and import supported text files on Windows
-- **Subscription management:** add subscription URLs, refresh them, and retain local server preferences when entries are refreshed
-- **Favorites:** mark important servers and keep favorites at the top of the list on both platforms
+- **Subscription management:** add subscription URLs, refresh them manually or automatically on a configurable schedule, and retain local server preferences when entries are refreshed
+- **Favorites and filters:** mark important servers and use the All/Favorites filters on both platforms
+- **Ping sorting:** successful ping values are shown in green, and measured servers are sorted automatically from lowest to highest ping
+- **Country flags:** Android draws country flags inside the app instead of relying on the device emoji font
 - **Server editor:** create a server manually or edit its connection parameters
 - **Connection diagnostics:** inspect server reachability and connection errors instead of relying on a generic failure message
-- **Connection recovery:** monitor the active tunnel, retry when it stops responding, and optionally move to another server
+- **Connection recovery:** monitor the active tunnel, retry when it stops responding, and optionally fail over to the lowest-ping server whose name advertises a speed greater than 30 Mbps
 - **Certificate tools:** pin a server certificate and configure certificate-related options per server
 - **TLS fragmentation:** split the TLS ClientHello into smaller pieces using Xray fragmentation support
-- **Minimal interface:** dark, AMOLED-oriented presentation with no advertisements, analytics, or user accounts
+- **Unified minimal interface:** dark, AMOLED-oriented presentation with a compact **+** add button, a green connected state, and no advertisements, analytics, or user accounts
+- **Certificate status at a glance:** the compact **U·A** badge means an unverified certificate is allowed by the app's connection behavior
 
 ## Supported protocols and transports
 
@@ -96,8 +99,10 @@ The exact options available for a server depend on its protocol, the configurati
 | QR code scanning | Yes | — |
 | QR code generation for sharing | Yes | Through share tools |
 | Subscription add and refresh | Yes | Yes |
-| Favorite servers | Yes | Yes |
-| Server ping / delay test | Yes | Yes |
+| Automatic subscription updates | Yes, while the app process is alive | Yes, including while hidden in the tray |
+| Favorite servers and All/Favorites filter | Yes | Yes |
+| Server ping / delay test and automatic ping sorting | Yes | Yes |
+| Country flags drawn in-app | Yes | Yes |
 | Connection health monitoring and recovery | Yes | Yes |
 | Per-app VPN bypass | Yes | — |
 | Android VPN mode | Yes | — |
@@ -121,7 +126,7 @@ Only download releases from this repository or another source you have independe
 
 ### 2. Add a server
 
-Open ÆNET and use the add control to import a server. You can:
+Open ÆNET and use the compact **+** button beside the All/Favorites filter to import a server. You can:
 
 - Paste a server link from the clipboard
 - Enter a share link manually
@@ -138,7 +143,7 @@ Select the server you want to use, then press the main power control.
 - On Android, approve the system VPN permission when Android asks for it.
 - On Windows, ÆNET starts its local Xray engine and configures the Windows system proxy.
 
-The main screen shows the connection state and relevant status information. If a connection fails, read the displayed error and use the diagnostic or core-log tools to investigate.
+The main screen shows the connection state and relevant status information; the power/connect control turns green while connected. If a connection fails, read the displayed error and use the diagnostic or core-log tools to investigate.
 
 ### 4. Disconnect
 
@@ -154,11 +159,9 @@ Only change advanced fields when you know the values required by your server pro
 
 ### Favorites
 
-Use the star beside a server to mark or unmark it as a favorite.
+Use the star beside a server to mark or unmark it as a favorite, and use the All/Favorites filter to narrow the list.
 
-- Favorite servers are grouped at the top of the list.
-- Non-favorite servers remain below them.
-- The relative order within each group is preserved.
+- Favorites are not pinned above every other server. After ping measurement, servers are sorted by ping; favorite status is only a tie-breaker.
 - Favorite status is saved locally and remains associated with a matching server when its subscription is refreshed.
 - Marking a server as a favorite does not select it or change the server currently in use.
 
@@ -167,6 +170,8 @@ Older saved server records that do not contain a favorite value are loaded as no
 ### Ping and delay
 
 A delay test helps compare server responsiveness, but it is not a guarantee of real-world throughput. A server can have a low delay and still perform poorly under load, or have a higher delay while providing a stable connection.
+
+Every successful ping value is shown in green. After a ping-all run finishes, and after an individual ping result, measured servers are sorted automatically from lowest to highest ping. Failed and unmeasured servers go last, and favorite status is only a tie-breaker. Sorting does not change the selected or connected server.
 
 On Windows, the application attempts a real Xray-based delay test and can use a TCP reachability test when the Xray executable is unavailable. Android prepares and tests the selected server through its engine integration.
 
@@ -184,10 +189,10 @@ Use the subscription action and provide the URL. ÆNET downloads the subscriptio
 
 ### Refresh subscriptions
 
-Refresh subscriptions from the subscription controls:
+Refresh subscriptions manually from the subscription controls, or choose an automatic update interval in Settings or on the Subscriptions screen: **Off, 1, 3, 4, 5, 6, 12, or 24 hours**. The default is **6 hours** on both platforms. Each subscription becomes due independently based on its last successful update; a failed automatic refresh keeps the existing servers and is retried later.
 
-- **Android:** subscriptions can be refreshed manually. The app also checks for subscriptions that have not been updated for more than 12 hours when it starts.
-- **Windows:** use the update-subscriptions action to refresh the subscriptions currently stored in the server list.
+- **Android:** automatic updates run while the app process is alive, including checks when the app starts or returns to the foreground. If Android kills the app, no update runs in the background; a due subscription is refreshed the next time the app opens.
+- **Windows:** automatic updates also run while the app is hidden in the system tray.
 
 ### Preserved server preferences
 
@@ -206,12 +211,12 @@ Depending on the platform and enabled settings, the guard can:
 1. Observe connection state changes
 2. Check tunnel health and traffic response
 3. Attempt to restart a connection that has stopped responding
-4. Switch to another available server when automatic failover is enabled
+4. When automatic failover is enabled and the connected server fails, switch to the lowest-ping measured server whose name advertises a speed greater than 30 Mbps (for example, `41Mbps`)
 5. Keep retrying according to the Android keep-alive setting
 
 A displayed **Connected** state means the engine reports an active connection. If the health monitor reports no response, the interface can distinguish that condition from a healthy tunnel.
 
-Recovery behavior is configurable. Automatic reconnect, automatic server switching, and persistent keep-alive behavior can be enabled or disabled in Android settings. Recovery depends on Android background execution rules, network availability, server availability, and the permissions already granted to the app.
+Recovery behavior is configurable. Automatic reconnect, automatic server switching, and persistent keep-alive behavior can be enabled or disabled in Android settings. Recovery depends on Android background execution rules, network availability, server availability, and the permissions already granted to the app. The **U·A** badge shown in the interface means **Unverified Allowed**: the certificate is unverified, but the connection is still allowed.
 
 ## Android features
 
@@ -270,7 +275,7 @@ Minimizing the main window sends ÆNET to the notification area near the Windows
 
 ### Server and connection tools
 
-The Windows interface includes server import and editing, subscription management, favorite servers, delay testing, connection status, and access to the Xray core log.
+The Windows interface includes server import and editing, subscription management, favorite servers, delay testing, connection status, and access to the Xray core log. At narrow widths it switches to the same phone-like layout as Android: a large centered connection card and power control, server filters with the compact **+** button, server cards, and bottom navigation.
 
 The application manages the Xray process it starts. A Windows Job Object is used so the engine process does not remain running after the application exits.
 
