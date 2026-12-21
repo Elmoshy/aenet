@@ -58,7 +58,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         SizeChanged += (_, _) => ApplyLayout();
         Lb.Loaded += (_, _) => { HookScroll(); UpdateFade(); };
-        rows.CollectionChanged += (_, __) => RefreshChrome();
+        // every list change (add, delete, edit, reorder) also refreshes the ping
+        // snapshot failover chooses from, so a removed server cannot be picked
+        // on a measurement the list no longer shows
+        rows.CollectionChanged += (_, __) => { PushPings(); RefreshChrome(); };
         Lb.ItemsSource = rows;
         // the All / Favorites filter is a view over the same rows; selection is
         // always mapped back to a row before anything connects or is saved
@@ -176,9 +179,11 @@ public partial class MainWindow : Window
             : "00:00";
         if (HeroDurationText != null) HeroDurationText.Text = text;
         if (SmallDurationText != null) SmallDurationText.Text = text;
-        var ping = (Lb?.SelectedItem as Row)?.Ping ?? "- ms";
-        if (HeroPingText != null) HeroPingText.Text = ping;
-        if (SmallPingText != null) SmallPingText.Text = ping;
+        var sel = Lb?.SelectedItem as Row;
+        var ping = sel?.Ping ?? "- ms";
+        var pingBrush = sel?.PingBrush ?? B("#8A8A8A");
+        if (HeroPingText != null) { HeroPingText.Text = ping; HeroPingText.Foreground = pingBrush; }
+        if (SmallPingText != null) { SmallPingText.Text = ping; SmallPingText.Foreground = pingBrush; }
     }
 
     // wide: sidebar + connection strip + two card columns.
@@ -631,15 +636,43 @@ public partial class MainWindow : Window
         }
         int index = rows.IndexOf(sel);
         Store.SaveSelected(index);
-        guard.Start(rows.Select(r => r.S).ToList(), index);
+        guard.Start(rows.Select(r => r.S).ToList(), index, PingSnapshot());
     }
+
+    // the latest known ping per server, exactly as the rows show it: null while
+    // unmeasured, still measuring, or failed. Failover picks from this and
+    // nothing else, so it can never act on an invented measurement.
+    Dictionary<Server, int?> PingSnapshot()
+    {
+        var snapshot = new Dictionary<Server, int?>();
+        foreach (var r in rows) snapshot[r.S] = r.PingMs;
+        return snapshot;
+    }
+
+    void PushPings() => guard.UpdatePings(PingSnapshot());
 
     void Save() => Store.Save(rows.Select(r => r.S));
 
-    void SortRowsPreservingSelection(Row selected = null)
+    void SortRowsPreservingSelection(Row selected = null) =>
+        ReorderRows(rows.OrderByDescending(r => r.S.Favorite).ToList(), selected);
+
+    // after a ping measurement the fastest measured server is first, full stop:
+    // this order wins over favorites-first until the next favorite toggle / add /
+    // restart regroups favorites (stably, so the ping order survives inside each
+    // group). Failed and unmeasured servers go last, keeping their relative order;
+    // favorites only break ties, and the favorites filter is untouched, so in the
+    // favorites view the fastest favorite is first. Selection is restored by
+    // object, never swapped for the fastest server, and the live connection is
+    // not touched: Guard holds its own snapshot list and index.
+    void SortRowsByPingPreservingSelection() =>
+        ReorderRows(rows
+            .OrderBy(r => r.PingMs ?? int.MaxValue)
+            .ThenByDescending(r => r.S.Favorite)
+            .ToList(), null);
+
+    void ReorderRows(List<Row> ordered, Row selected)
     {
         selected ??= Lb.SelectedItem as Row;
-        var ordered = rows.OrderByDescending(r => r.S.Favorite).ToList();
 
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -961,19 +994,37 @@ public partial class MainWindow : Window
     }
 
     /// real delay through a private xray (also pins the certificate when needed), plain TCP when xray.exe is missing
-    async Task PingRow(Row r)
+    async Task MeasurePing(Row r)
     {
         r.Ping = "...";
+        PushPings(); // the old value is gone from the row, so failover must not use it either
         int ms = await Engine.RealDelayAsync(r.S);
         if (ms == -2) ms = await Engine.TcpPingAsync(r.S.Address, r.S.Port);
         r.Ping = ms < 0 ? "fail" : $"{ms} ms";
         r.Refresh();
+        PushPings(); // failover now chooses from this freshest measurement
+    }
+
+    // a single ping re-sorts too, once its result is in; servers not measured yet
+    // (or still measuring) sink to the end until their own result lands
+    async Task PingRow(Row r)
+    {
+        await MeasurePing(r);
+        SortRowsByPingPreservingSelection();
         Save();
         RefreshChrome();
     }
 
-    async void PingAll_Click(object s, RoutedEventArgs e) =>
-        await Task.WhenAll(rows.ToList().Select(PingRow));
+    // sort only after every measurement finished, never midway through the batch;
+    // Save() then persists the new list order (and the selected index was already
+    // re-saved by the reorder), favorites and server data ride along unchanged
+    async void PingAll_Click(object s, RoutedEventArgs e)
+    {
+        await Task.WhenAll(rows.ToList().Select(MeasurePing));
+        SortRowsByPingPreservingSelection();
+        Save();
+        RefreshChrome();
+    }
 
     async void PingOne_Click(object s, RoutedEventArgs e)
     {

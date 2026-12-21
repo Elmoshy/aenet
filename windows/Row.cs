@@ -72,17 +72,15 @@ public class Row : INotifyPropertyChanged
     }
 
     string ping = "- ms";
-    public string Ping { get => ping; set { ping = value; N(nameof(Ping)); N(nameof(PingBrush)); } }
-    public Brush PingBrush
-    {
-        get
-        {
-            if (ping == "fail") return Err;
-            if (ping.EndsWith(" ms") && int.TryParse(ping.Substring(0, ping.Length - 3), out var ms))
-                return ms < 80 ? Ok : ms < 130 ? Warn : Err;
-            return Grey;
-        }
-    }
+    public string Ping { get => ping; set { ping = value; N(nameof(Ping)); N(nameof(PingMs)); N(nameof(PingBrush)); } }
+
+    /// the measured delay, or null when unmeasured ("- ms"), still measuring ("...") or failed
+    public int? PingMs =>
+        ping.EndsWith(" ms") && int.TryParse(ping.Substring(0, ping.Length - 3), out var ms) ? (int?)ms : null;
+
+    // a successful measurement is always green, however slow; only failure is red
+    // and unmeasured / still measuring stays grey, never dressed up as a success
+    public Brush PingBrush => ping == "fail" ? Err : PingMs.HasValue ? Ok : Grey;
 
     public event PropertyChangedEventHandler PropertyChanged;
     void N(string p) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));

@@ -77,12 +77,9 @@ class ServerAdapter(
         when {
             p == null -> { h.ping.text = "- ms"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             p > 0 -> {
+                // a successful ping is always green, however slow; only failure is red
                 h.ping.text = "$p ms"
-                h.ping.setTextColor(ctx.getColor(when {
-                    p < 80 -> R.color.ok
-                    p < 130 -> R.color.warn
-                    else -> R.color.err
-                }))
+                h.ping.setTextColor(ctx.getColor(R.color.ok))
             }
             p == -2L -> { h.ping.text = "···"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             else -> { h.ping.text = "fail"; h.ping.setTextColor(ctx.getColor(R.color.err)) }

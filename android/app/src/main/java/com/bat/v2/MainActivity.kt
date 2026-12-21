@@ -63,6 +63,10 @@ class MainActivity : AppCompatActivity() {
     private val visible = mutableListOf<Server>()
     private val pool = Executors.newFixedThreadPool(4)
     private lateinit var adapter: ServerAdapter
+    private lateinit var rv: RecyclerView
+    /** ids with a ping in flight; the list re-sorts once, when the last one lands */
+    private val pingingIds = mutableSetOf<String>()
+    private var scrollToTopAfterPing = false
 
     private lateinit var tvStatus: TextView
     private lateinit var tvSub: TextView
@@ -113,7 +117,8 @@ class MainActivity : AppCompatActivity() {
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
         favOnly = savedInstanceState?.getBoolean("favOnly", false) ?: false
 
-        servers.addAll(store.load().sortedByDescending { it.favorite })
+        // the stored order is the display order: a ping sort saves its ranking there
+        servers.addAll(store.load())
         adapter = ServerAdapter(visible, { store.selectedId },
             { if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) Guard.currentId else null },
             Guard.pings,
@@ -123,15 +128,15 @@ class MainActivity : AppCompatActivity() {
             onEdit = { openEdit(it.id) },
             onDelete = { confirmDelete(it) },
             onFavorite = { s ->
+                // favorite is a marker and a filter; starring does not reorder the
+                // list, so it never undoes a ping ranking
                 s.favorite = !s.favorite
-                servers.sortByDescending { it.favorite }
                 store.save(servers)
                 refreshList()
             })
-        findViewById<RecyclerView>(R.id.rv).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = this@MainActivity.adapter
-        }
+        rv = findViewById(R.id.rv)
+        rv.layoutManager = LinearLayoutManager(this)
+        rv.adapter = adapter
 
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
@@ -267,8 +272,10 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvDown).text = "↓ " + Guard.down.ifBlank { "—" }
             findViewById<TextView>(R.id.tvUp).text = "↑ " + Guard.up.ifBlank { "—" }
             findViewById<TextView>(R.id.tvDuration).text = Guard.duration.ifBlank { "—" }
-            findViewById<TextView>(R.id.tvPingMetric).text =
-                if (p != null && p > 0) "$p ms" else "- ms"
+            findViewById<TextView>(R.id.tvPingMetric).apply {
+                text = if (p != null && p > 0) "$p ms" else "- ms"
+                setTextColor(getColor(if (p != null && p > 0) R.color.ok else R.color.grey))
+            }
         } else metrics.visibility = View.GONE
         bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, long = true)
         if (tab == 2) renderDiagHeader(s)
@@ -341,7 +348,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reload() {
-        servers.clear(); servers.addAll(store.load().sortedByDescending { it.favorite })
+        // keep the stored (possibly ping-sorted) order; favorites do not regroup here
+        servers.clear(); servers.addAll(store.load())
         refreshList()     // names or fields may have changed even when the count did not
         if (tab == 1) refreshSubsPage()
         render()
@@ -389,11 +397,17 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- ping
     private fun pingAll() {
         showError(null)
+        if (servers.isEmpty()) return
+        // show the fastest server once the ranking lands; if everything was
+        // already being pinged, pingOne starts nothing new and the sort still
+        // happens when those measurements finish
+        scrollToTopAfterPing = true
         servers.toList().forEach { pingOne(it) }
     }
 
     private fun pingOne(s: Server) {
         showError(null)
+        if (!pingingIds.add(s.id)) return        // already measuring this one
         Guard.pings[s.id] = -2L
         val i0 = visible.indexOfFirst { it.id == s.id }
         if (i0 >= 0) adapter.notifyItemChanged(i0)
@@ -407,13 +421,59 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { Guard.pings[s.id] = -1L; e.message ?: e.toString() }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
+                pingingIds.remove(s.id)
                 if (changed) reload()
-                val i = visible.indexOfFirst { it.id == s.id }
-                if (i >= 0) adapter.notifyItemChanged(i)
+                if (pingingIds.isEmpty()) {
+                    // sort once, after the last measurement, so the list does
+                    // not jump around while a ping-all is still running; a
+                    // single ping sorts here too, by the pings known so far
+                    sortByPing()
+                    if (scrollToTopAfterPing) {
+                        scrollToTopAfterPing = false
+                        rv.scrollToPosition(0)
+                    }
+                } else {
+                    val i = visible.indexOfFirst { it.id == s.id }
+                    if (i >= 0) adapter.notifyItemChanged(i)
+                }
                 render()
                 if (err != null && s.id == selected()?.id) showError(err)
             }
         }
+    }
+
+    /**
+     * Fastest first, by the pings known so far: successful pings ascending,
+     * then servers with no measurement yet, failed ones last. Favorite only
+     * breaks ties (equal ping, or both unmeasured/failed) — it never jumps
+     * ahead of a faster server, and the favorites filter still applies on top
+     * of this order. The sort is stable, so remaining ties keep their
+     * previous order. Selection and the connected server are untouched: if
+     * there was no explicit selection, the server the UI was already showing
+     * as selected is pinned first, so sorting cannot silently pick another
+     * one. The new order is saved, so it survives a restart.
+     */
+    private fun sortByPing() {
+        if (servers.size < 2) { refreshList(); return }
+        val effectiveSelectedId = selected()?.id
+        if (effectiveSelectedId != null && store.selectedId != effectiveSelectedId)
+            store.selectedId = effectiveSelectedId
+        fun tier(s: Server): Int {
+            val p = Guard.pings[s.id]
+            return when {
+                p != null && p > 0 -> 0          // measured ok
+                p == null || p == -2L -> 1       // not measured yet / measuring
+                else -> 2                        // failed
+            }
+        }
+        val before = servers.map { it.id }
+        servers.sortWith(
+            compareBy<Server> { tier(it) }
+                .thenBy { Guard.pings[it.id]?.takeIf { p -> p > 0 } ?: Long.MAX_VALUE }
+                .thenByDescending { it.favorite }
+        )
+        if (servers.map { it.id } != before) store.save(servers)
+        refreshList()
     }
 
     // ---------------------------------------------------------------- share
@@ -674,7 +734,10 @@ class MainActivity : AppCompatActivity() {
                     diagRunning -> "Checking…"
                     else -> "Waiting"
                 }
-                textSize = 12.5f; setTextColor(getColor(R.color.grey)); setPadding(0, dp(2), 0, 0)
+                // the tunnel step's detail is the measured ping: green when it worked
+                textSize = 12.5f
+                setTextColor(getColor(if (key == "Tunnel" && step?.ok == true) R.color.ok else R.color.grey))
+                setPadding(0, dp(2), 0, 0)
                 if (key == "TLS" && step != null) typeface = Typeface.MONOSPACE
             })
             row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -1036,8 +1099,8 @@ class MainActivity : AppCompatActivity() {
         }
         val r = LinkParser.parseAll(t)
         if (r.servers.isNotEmpty()) {
+            // new servers are unmeasured, so they go last, like in a ping sort
             r.servers.forEach { servers.add(it) }
-            servers.sortByDescending { it.favorite }
             store.save(servers)
             if (store.selectedId == null) store.selectedId = r.servers.first().id
             refreshList()

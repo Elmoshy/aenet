@@ -357,7 +357,7 @@
                                         Margin="0,14,0,0" Visibility="Collapsed">
                                 <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7" Margin="0,0,8,0">
                                     <StackPanel>
-                                        <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="SmallPingText" Text="- ms" Foreground="#8A8A8A" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                         <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -401,7 +401,7 @@
                                 <StackPanel x:Name="HeroMetrics" Orientation="Horizontal" Margin="0,13,0,0" Visibility="Collapsed">
                                     <Border Background="#000000" BorderBrush="#222222" BorderThickness="1.5" CornerRadius="13" Padding="14,7" Margin="0,0,8,0">
                                         <StackPanel>
-                                            <TextBlock x:Name="HeroPingText" Text="- ms" Foreground="White" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="HeroPingText" Text="- ms" Foreground="#8A8A8A" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                             <TextBlock Text="PING" Foreground="#6F6F6F" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </Border>
@@ -633,7 +633,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="Restart and switch automatically" Foreground="White" FontSize="15" FontWeight="SemiBold" />
-                                        <TextBlock Text="When the tunnel stops answering, ÆNET retries, then moves to the next server on its own."
+                                        <TextBlock Text="When the tunnel stops answering, ÆNET retries, then switches on its own to the lowest measured ping over 30 Mbps — or to the next server when none qualifies."
                                                    Foreground="#8A8A8A" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,12,0" />
                                     </StackPanel>
                                     <Border Grid.Column="1" BorderBrush="#262626" BorderThickness="1.5" CornerRadius="11" Padding="11,3" VerticalAlignment="Center">

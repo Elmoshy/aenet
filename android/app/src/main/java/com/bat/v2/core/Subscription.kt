@@ -33,17 +33,24 @@ object Subs {
 
     private fun key(s: Server) = "${s.protocol}|${s.address}|${s.port}|${s.secret}"
 
-    /** replaces the servers of one subscription, keeping ids and pins of servers that did not change */
+    /**
+     * Replaces the servers of one subscription, keeping ids and pins of servers
+     * that did not change. A server that stays keeps its place in the list, so
+     * an update does not undo a ping ranking; brand-new servers go last.
+     */
     fun merge(existing: List<Server>, subId: String, incoming: List<Server>): List<Server> {
         val old = existing.filter { it.sub == subId }.groupBy { key(it) }
         val usedIds = HashSet<String>()
-        val updated = incoming.map { n ->
+        val updatedByOldId = HashMap<String, Server>()
+        val added = ArrayList<Server>()
+        for (n in incoming) {
             val o = old[key(n)]?.firstOrNull { it.id !in usedIds }
             if (o != null) {
                 usedIds.add(o.id)
-                n.copy(id = o.id, pin = if (n.pin.isBlank()) o.pin else n.pin, fragment = o.fragment, favorite = o.favorite, sub = subId)
-            } else n.copy(sub = subId)
+                updatedByOldId[o.id] =
+                    n.copy(id = o.id, pin = if (n.pin.isBlank()) o.pin else n.pin, fragment = o.fragment, favorite = o.favorite, sub = subId)
+            } else added.add(n.copy(sub = subId))
         }
-        return existing.filter { it.sub != subId } + updated
+        return existing.mapNotNull { e -> if (e.sub != subId) e else updatedByOldId[e.id] } + added
     }
 }

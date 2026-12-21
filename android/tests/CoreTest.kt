@@ -167,6 +167,30 @@ fun main() {
     val noDns = Json.parse(ConfigFactory.full(t, null, false)) as Map<String, Any?>
     check("no dns override keeps the template", ((noDns["dns"] as Map<String, Any?>)["servers"] as List<*>) == listOf("1.1.1.1"))
 
+    // ---- failover: speed written in the server name, then candidate order
+    check("speed: 41Mbps", Failover.speedMbps("DE 41Mbps") == 41.0)
+    check("speed: 41 Mbps", Failover.speedMbps("DE 41 Mbps") == 41.0)
+    check("speed: 41Mb/s", Failover.speedMbps("DE 41Mb/s") == 41.0)
+    check("speed: arabic unit", Failover.speedMbps("DE 41 ميجا") == 41.0)
+    check("speed: decimal", Failover.speedMbps("DE 41.5Mbps") == 41.5)
+    check("speed: arabic digits", Failover.speedMbps("DE ٤١ ميجا") == 41.0)
+    check("speed: other numbers ignored", Failover.speedMbps("Server 2 · 41Mbps · 100GB") == 41.0)
+    check("speed: no unit, no speed", Failover.speedMbps("Server 100") == null && Failover.speedMbps("100GB") == null)
+    check("speed: MB alone is not Mbps", Failover.speedMbps("DE 41MB") == null)
+    val foCur = Server(id = "cur", name = "Cur 100Mbps")
+    val foA = Server(id = "a", name = "DE 41Mbps")
+    val foB = Server(id = "b", name = "NL 100 Mbps")
+    val foC = Server(id = "c", name = "FR 30Mbps")
+    val foD = Server(id = "d", name = "ES 20Mb/s")
+    val foE = Server(id = "e", name = "IT 90 ميجا")
+    val foF = Server(id = "f", name = "SE plain")
+    val foG = Server(id = "g", name = "PL 80Mbps")
+    val foH = Server(id = "h", name = "CZ plain")
+    val foPings = mapOf("cur" to 10L, "a" to 80L, "b" to 50L, "c" to 20L, "d" to 30L, "g" to -1L, "h" to -2L)
+    val foOrder = Failover.candidates(listOf(foCur, foG, foF, foC, foA, foH, foE, foD, foB), "cur", foPings).map { it.id }
+    check("failover order: fast+ping, then ping, then unmeasured, then failed",
+        foOrder == listOf("b", "a", "c", "d", "e", "f", "h", "g"))
+
     println(if (failures == 0) "ALL OK" else "$failures FAILED")
     if (failures != 0) System.exit(1)
 }
