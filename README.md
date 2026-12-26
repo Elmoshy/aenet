@@ -1,348 +1,71 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="112" alt="ÆNET app icon" />
+<img src="docs/assets/banner.svg" alt="ÆNET, an Xray client for Android and Windows" />
 
-# ÆNET
+[![Android](https://github.com/Elmoshy/aenet/actions/workflows/android.yml/badge.svg)](https://github.com/Elmoshy/aenet/actions/workflows/android.yml)
+[![Windows](https://github.com/Elmoshy/aenet/actions/workflows/windows.yml/badge.svg)](https://github.com/Elmoshy/aenet/actions/workflows/windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/Elmoshy/aenet)](https://github.com/Elmoshy/aenet/releases)
+[![License](https://img.shields.io/github/license/Elmoshy/aenet)](LICENSE)
 
-### A focused Xray client for Android and Windows
-
-**Your servers. Your connection. Your control.**
-
-[![Latest release](https://img.shields.io/github/v/release/Elmoshy/aenet?style=flat-square&color=2ECC71)](https://github.com/Elmoshy/aenet/releases/latest)
-[![Android workflow](https://img.shields.io/github/actions/workflow/status/Elmoshy/aenet/android.yml?style=flat-square&label=Android)](https://github.com/Elmoshy/aenet/actions/workflows/android.yml)
-[![Windows workflow](https://img.shields.io/github/actions/workflow/status/Elmoshy/aenet/windows.yml?style=flat-square&label=Windows)](https://github.com/Elmoshy/aenet/actions/workflows/windows.yml)
-[![License](https://img.shields.io/github/license/Elmoshy/aenet?style=flat-square)](LICENSE)
-
-[Download the latest release](https://github.com/Elmoshy/aenet/releases/latest) · [Report a bug](https://github.com/Elmoshy/aenet/issues) · [Security policy](SECURITY.md)
+[Download](https://github.com/Elmoshy/aenet/releases) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-ÆNET is a lightweight proxy client for connecting to **your own proxy servers** through the Xray ecosystem. Version 2.0.0 provides a unified server-management experience across Android and Windows, with a minimal dark interface, detailed connection status, diagnostics, and tools for managing individual servers and subscriptions. A narrow Windows window uses the same phone-like layout as Android.
+ÆNET connects to your own Xray servers. It does not provide servers or accounts.
 
-ÆNET is a client application — **it does not sell, provide, or operate proxy servers**. You must supply server links or subscription URLs from a provider you trust.
+## Features
 
-> Use ÆNET only with servers and networks you are authorized to access, and comply with the laws and rules that apply where you live.
-
----
-
-## Contents
-
-- [Highlights](#highlights)
-- [Supported protocols and transports](#supported-protocols-and-transports)
-- [Platform comparison](#platform-comparison)
-- [Getting started](#getting-started)
-- [Managing servers](#managing-servers)
-- [Subscriptions](#subscriptions)
-- [Connection monitoring and recovery](#connection-monitoring-and-recovery)
-- [Android features](#android-features)
-- [Windows features](#windows-features)
-- [How ÆNET works](#how-ænet-works)
-- [Downloads and verification](#downloads-and-verification)
-- [Builds and automation](#builds-and-automation)
-- [Privacy and local data](#privacy-and-local-data)
-- [Security considerations](#security-considerations)
-- [Troubleshooting](#troubleshooting)
-- [Project structure](#project-structure)
-- [Technology and acknowledgements](#technology-and-acknowledgements)
-- [Contributing](#contributing)
-- [License](#license)
-
-## Highlights
-
-- **Four proxy protocols:** VLESS, VMess, Trojan, and Shadowsocks
-- **Modern connection options:** TLS, Reality, Vision flow, and multiple Xray transports
-- **Fast server import:** paste share links, scan QR codes on Android, and import supported text files on Windows
-- **Subscription management:** add subscription URLs, refresh them manually or automatically on a configurable schedule, and retain local server preferences when entries are refreshed
-- **Favorites and filters:** mark important servers and use the All/Favorites filters on both platforms
-- **Ping sorting:** successful ping values are shown in green, and measured servers are sorted automatically from lowest to highest ping
-- **Country flags:** Android draws country flags inside the app instead of relying on the device emoji font
-- **Server editor:** create a server manually or edit its connection parameters
-- **Connection diagnostics:** inspect server reachability and connection errors instead of relying on a generic failure message
-- **Connection recovery:** monitor the active tunnel, retry the selected server when it stops responding, and keep retrying while the phone has a network
-- **Certificate tools:** pin a server certificate and configure certificate-related options per server
-- **TLS fragmentation:** split the TLS ClientHello into smaller pieces using Xray fragmentation support
-- **Unified minimal interface:** dark, AMOLED-oriented presentation with a compact **+** add button, a green connected state, and no advertisements, analytics, or user accounts
-- **Certificate status at a glance:** the compact **U·A** badge means an unverified certificate is allowed by the app's connection behavior
-
-## Supported protocols and transports
-
-ÆNET supports these server protocols:
-
-| Protocol | Common link scheme | Notes |
-|---|---|---|
-| VLESS | `vless://` | Supports Reality and TLS configurations, including Vision flow when supplied by the server |
-| VMess | `vmess://` | Supports VMess share links and their transport/security parameters |
-| Trojan | `trojan://` | Supports password-based server configurations, commonly used with TLS |
-| Shadowsocks | `ss://` | Supports Shadowsocks method and password credentials |
-
-Supported Xray transport and security settings include:
-
-| Type | Supported values |
-|---|---|
-| Network transports | TCP, WebSocket (WS), gRPC, HTTPUpgrade, XHTTP |
-| Security | None, TLS, Reality |
-| TLS options | SNI/server name, fingerprint, ALPN, certificate pinning, peer certificate name verification |
-| Reality options | Server name, fingerprint, public key, short ID, SpiderX |
-| Additional options | VLESS flow, VMess alterId and method, WebSocket/gRPC/HTTPUpgrade/XHTTP path and host settings, TLS fragmentation |
-
-The exact options available for a server depend on its protocol, the configuration supplied by its provider, and the Xray engine version bundled with the platform. A field being available in the editor does not mean every protocol or server supports it.
-
-## Platform comparison
-
-| Capability | Android | Windows |
+| | Android | Windows |
 |---|:---:|:---:|
-| VLESS, VMess, Trojan, Shadowsocks | Yes | Yes |
-| TLS and Reality configuration | Yes | Yes |
-| TCP, WS, gRPC, HTTPUpgrade, XHTTP | Yes | Yes |
-| Add, edit, delete, and share servers | Yes | Yes |
-| Import share links | Yes | Yes |
-| QR code scanning | Yes | — |
-| QR code generation for sharing | Yes | Through share tools |
-| Subscription add and refresh | Yes | Yes |
-| Automatic subscription updates | Yes, while the app process is alive | Yes, including while hidden in the tray |
-| Favorite servers and All/Favorites filter | Yes | Yes |
-| Server ping / delay test and automatic ping sorting | Yes | Yes |
-| Country flags drawn in-app | Yes | Yes |
-| Connection health monitoring and recovery | Yes | Yes |
-| Per-app VPN bypass | Yes | — |
-| Android VPN mode | Yes | — |
-| Windows system proxy | — | Yes |
-| System tray | — | Yes |
-| DNS configuration | Yes | Uses system/network configuration |
-| In-app update check | Yes | Releases are downloaded from GitHub |
-
-**Important platform distinction:** Android creates a VPN connection using Android's `VpnService`. Windows currently operates through the Windows system proxy using the local Xray HTTP and SOCKS inbounds. Windows system-proxy mode is not a full-device TUN VPN.
-
-## Getting started
-
-### 1. Install ÆNET
-
-Download the build for your platform from the [latest GitHub Release](https://github.com/Elmoshy/aenet/releases/latest).
-
-- **Android:** install the standalone APK. The current Android package targets arm64 devices and requires Android 7.0 (API 24) or later.
-- **Windows:** run the standalone setup executable on Windows 10 or Windows 11. The application targets .NET Framework 4.8, which is included with supported Windows versions.
-
-Only download releases from this repository or another source you have independently verified.
-
-### 2. Add a server
-
-Open ÆNET and use the compact **+** button beside the All/Favorites filter to import a server. You can:
-
-- Paste a server link from the clipboard
-- Enter a share link manually
-- Scan a server QR code on Android
-- Import a supported text file on Windows
-- Add a subscription URL
-
-Supported share-link schemes are `vless://`, `vmess://`, `trojan://`, and `ss://`.
-
-### 3. Select and connect
-
-Select the server you want to use, then press the main power control.
-
-- On Android, approve the system VPN permission when Android asks for it.
-- On Windows, ÆNET starts its local Xray engine and configures the Windows system proxy.
-
-The main screen shows the connection state and relevant status information; the power/connect control turns green while connected. If a connection fails, read the displayed error and use the diagnostic or core-log tools to investigate.
-
-### 4. Disconnect
-
-Press the main power control again to stop the connection. On Windows, closing ÆNET also stops the managed Xray process and restores the system proxy state managed by the application.
-
-## Managing servers
-
-### Add and edit
-
-ÆNET keeps each server's connection parameters in an editable server record. You can add a server manually or edit an imported server when you need to correct its name, address, port, credentials, transport, or security settings.
-
-Only change advanced fields when you know the values required by your server provider. Incorrect transport, SNI, Reality, or credential values will prevent a connection.
-
-### Favorites
-
-Use the star beside a server to mark or unmark it as a favorite, and use the All/Favorites filter to narrow the list.
-
-- Favorites are not pinned above every other server. After ping measurement, servers are sorted by ping; favorite status is only a tie-breaker.
-- Favorite status is saved locally and remains associated with a matching server when its subscription is refreshed.
-- Marking a server as a favorite does not select it or change the server currently in use.
-
-Older saved server records that do not contain a favorite value are loaded as non-favorites.
-
-### Ping and delay
-
-A delay test helps compare server responsiveness, but it is not a guarantee of real-world throughput. A server can have a low delay and still perform poorly under load, or have a higher delay while providing a stable connection.
-
-Every successful ping value is shown in green. After a ping-all run finishes, and after an individual ping result, measured servers are sorted automatically from lowest to highest ping. Failed and unmeasured servers go last, and favorite status is only a tie-breaker. Sorting does not change the selected or connected server.
-
-On Windows, the application attempts a real Xray-based delay test and can use a TCP reachability test when the Xray executable is unavailable. Android prepares and tests the selected server through its engine integration.
-
-### Share a server
-
-Use the share action to create a share link or QR representation where supported. Treat generated links and QR codes as credentials: anyone who obtains one may be able to use that server.
-
-## Subscriptions
-
-A subscription is an HTTP or HTTPS URL that returns a list of supported server links, either as plain text or as Base64-encoded content.
-
-### Add a subscription
-
-Use the subscription action and provide the URL. ÆNET downloads the subscription content, parses supported links, and adds the resulting servers to the list.
-
-### Refresh subscriptions
-
-Refresh subscriptions manually from the subscription controls, or choose an automatic update interval in Settings or on the Subscriptions screen: **Off, 1, 3, 4, 5, 6, 12, or 24 hours**. The default is **6 hours** on both platforms. Each subscription becomes due independently based on its last successful update; a failed automatic refresh keeps the existing servers and is retried later.
-
-- **Android:** automatic updates run while the app process is alive, including checks when the app starts or returns to the foreground. If Android kills the app, no update runs in the background; a due subscription is refreshed the next time the app opens.
-- **Windows:** automatic updates also run while the app is hidden in the system tray.
-
-### Preserved server preferences
-
-When a refreshed subscription contains a server that matches an existing entry, ÆNET retains relevant local settings, including the server identity and certificate pin/fragment preferences. Favorite status is also preserved. This prevents a routine subscription refresh from needlessly erasing those local choices.
-
-A server removed by the subscription provider may disappear from the refreshed subscription list. Keep a separate copy of any configuration you cannot recover from its provider.
-
-Subscription URLs can contain access tokens. Treat them as private credentials and do not post them in screenshots, logs, or public issue reports.
-
-## Connection monitoring and recovery
-
-ÆNET does more than start the Xray process. Its connection guard monitors the state of the active connection and checks whether traffic is actually flowing through the tunnel.
-
-Depending on the platform and enabled settings, the guard can:
-
-1. Observe connection state changes
-2. Check tunnel health and traffic response
-3. Attempt to restart a connection that has stopped responding
-4. Keep retrying the same server: ÆNET does not switch to another server on its own, so the server you picked is the server that connects
-5. Keep retrying according to the Android keep-alive setting
-
-A displayed **Connected** state means the engine reports an active connection. If the health monitor reports no response, the interface can distinguish that condition from a healthy tunnel.
-
-Recovery behavior is configurable. Automatic reconnect and persistent keep-alive behavior can be enabled or disabled in Android settings. Recovery depends on Android background execution rules, network availability, server availability, and the permissions already granted to the app. The **U·A** badge shown in the interface means **Unverified Allowed**: the certificate is unverified, but the connection is still allowed.
-
-## Android features
-
-### VPN connection
-
-ÆNET uses Android's `VpnService` to route device traffic through the Xray engine. Android displays its VPN indicator while the VPN is active.
-
-### Per-app bypass
-
-Choose applications that should bypass the ÆNET VPN. Android's installed-app visibility and VPN rules determine which applications can be selected and how their traffic is routed.
-
-### Connection settings
-
-The Android settings screen includes:
-
-- **Restart automatically:** retry the tunnel when it stops working
-- **Pin certificates automatically:** allow the app to pin the certificate presented by a server when the normal certificate check fails
-- **Detailed core log:** enable more verbose engine logging; this can use additional battery
-- **Never give up:** keep retrying the selected server instead of stopping after a limited number of failures
-- **Start after reboot:** attempt to reconnect to the last server after the device restarts; an initial connection and VPN permission grant are required
-- **Battery optimization:** open Android's battery-optimization settings
-- **Block connections without VPN:** open Android VPN settings, where Always-on VPN and the system-level block-without-VPN option can be configured
-- **DNS:** configure primary and secondary IPv4 DNS addresses; the default primary DNS is `1.1.1.1`
-
-Some Android settings open system screens and must be confirmed by the user. Device manufacturers may apply additional background-process restrictions.
-
-### Diagnostics and logs
-
-Use **Diagnose selected server** to run connection checks and help identify where a connection is failing. The core log provides additional engine details for troubleshooting.
-
-### In-app updates
-
-Android checks the latest stable GitHub Release and can notify you when a newer version is available. You can also check manually.
-
-When ÆNET is connected, updater requests use the local Xray SOCKS inbound so update traffic can travel through the active tunnel. Before installing a downloaded update, ÆNET verifies the APK against the release's `SHA256SUMS.txt` file using SHA-256. A checksum mismatch causes the download to be rejected.
-
-Android may require permission to install applications from the source used to open the downloaded APK.
-
-## Windows features
-
-### System proxy
-
-Windows uses the local Xray inbounds:
-
-| Proxy | Local address |
+| VLESS, VMess, Trojan, Shadowsocks | ✅ | ✅ |
+| Subscriptions, favorites, ping, QR sharing | ✅ | ✅ |
+| Reconnects to the selected server | ✅ | ✅ |
+| Tunnel mode | VPN | System proxy |
+| Per-app bypass | ✅ | |
+| System tray | | ✅ |
+
+## Install
+
+| Device | File |
 |---|---|
-| HTTP | `127.0.0.1:10809` |
-| SOCKS | `127.0.0.1:10808` |
+| Android, any | `AENET-Android-universal-<tag>.apk` |
+| Android 64-bit | `AENET-Android-arm64-v8a-<tag>.apk` |
+| Android 32-bit | `AENET-Android-armeabi-v7a-<tag>.apk` |
+| Windows 10 / 11 | `AENET-Windows-<tag>-Setup.exe` or `-Portable.zip` |
 
-ÆNET configures the Windows system proxy while connected. This is a system-proxy configuration, not a TUN interface: applications that ignore the Windows system proxy may not send their traffic through ÆNET.
+Verify a download with `Get-FileHash <file> -Algorithm SHA256` and compare it with `SHA256SUMS.txt`.
 
-### System tray
+## Quick start
 
-Minimizing the main window sends ÆNET to the notification area near the Windows clock. Use the tray icon to restore the window or access its exit action. The application keeps its connection active while minimized.
+1. Add a server from a link, QR code or subscription.
+2. Tap ping to compare servers.
+3. Select one and connect.
 
-### Server and connection tools
-
-The Windows interface includes server import and editing, subscription management, favorite servers, delay testing, connection status, and access to the Xray core log. At narrow widths it switches to the same phone-like layout as Android: a large centered connection card and power control, server filters with the compact **+** button, server cards, and bottom navigation.
-
-The application manages the Xray process it starts. A Windows Job Object is used so the engine process does not remain running after the application exits.
-
-### Windows requirements
-
-- Windows 10 or Windows 11
-- .NET Framework 4.8
-- The release installer includes the application and its Xray engine dependency
-
-## How ÆNET works
-
-ÆNET uses a platform-specific interface and service layer around the Xray proxy engine.
+## How it works
 
 ```mermaid
-flowchart TD
-    A[Server link or subscription] --> B[Link parser]
-    B --> C[Editable server record]
-    C --> D[Xray configuration builder]
-    D --> E[Xray engine]
-    E --> F[Remote proxy server]
-    G[Connection guard] --> E
-    G --> H[Health checks and recovery]
-    subgraph Android
-      I[Android VpnService] --> E
-      J[Per-app bypass and DNS settings] --> I
-    end
-    subgraph Windows
-      K[Windows system proxy] --> L[127.0.0.1:10809 HTTP / 10808 SOCKS]
-      L --> E
-      M[Notification area] --> N[Windows app lifecycle]
-      N --> E
-    end
+flowchart LR
+  subgraph Android
+    A[Apps] --> V[VpnService] --> T[tun2socks] --> X1[Xray-core]
+  end
+  subgraph Windows
+    B[Proxy-aware apps] --> P[System proxy] --> X2[Xray-core]
+  end
+  X1 --> S[Your server]
+  X2 --> S
+  S --> I[Internet]
 ```
 
-The general connection flow is:
-
-1. A share link or subscription is parsed into a structured server record.
-2. The configuration builder converts that record into an Xray outbound configuration.
-3. The platform starts and controls its Xray engine integration.
-4. The platform routes traffic through the engine using Android VPN mode or the Windows system proxy.
-5. The connection guard monitors health and performs configured recovery actions.
-
-The Android and Windows applications implement their platform integration separately. They share the same product purpose and supported server concepts, while operating within the networking and lifecycle rules of their respective operating systems.
-
-## Downloads and verification
-
-All official release downloads are published on the [GitHub Releases page](https://github.com/Elmoshy/aenet/releases).
-
-A stable release includes standalone files:
-
-| File | Description |
-|---|---|
-| `AENET-Android-<version>.apk` | Android installer |
-| `AENET-Windows-<version>-Setup.exe` | Windows installer |
-| `SHA256SUMS.txt` | SHA-256 checksums for the release installers |
-
-The Windows portable build is also published as a GitHub Actions artifact for the corresponding build workflow. It is not the standalone Windows installer attached to a stable release.
-
-### Verify a download on Windows
-
-Open PowerShell in the folder containing the downloaded file and run:
-
-```powershell
-Get-FileHash .\AENET-Android-vX.Y.Z.apk -Algorithm SHA256
-Get-FileHash .\AENET-Windows-vX.Y.Z-Setup.exe -Algorithm SHA256
+```mermaid
+stateDiagram-v2
+  [*] --> Disconnected
+  Disconnected --> Connected: connect
+  Connected --> Checking: network change or health check
+  Checking --> Connected: responds
+  Checking --> Reconnecting: two failures
+  Reconnecting --> Connected: same server
+  Connected --> Disconnected: user stops
 ```
-
-Compare each hash with the matching filename in `SHA256SUMS.txt`. Replace the example version with the version you downloaded. Do not install a file if its checksum does not match.
 
 ## Builds and automation
 
@@ -385,7 +108,7 @@ Pushes to `main` trigger the platform workflow when files covered by that workfl
 
 ### Release workflow
 
-A version tag matching `v*` triggers the release workflow. The release workflow builds Android and Windows, waits for both builds, collects the standalone APK and Windows setup executable, generates `SHA256SUMS.txt`, and publishes the files to GitHub Releases.
+A version tag matching `v*` triggers the release workflow. The release workflow builds Android and Windows, waits for both builds, collects the three APKs, the Windows installer and the portable zip, generates `SHA256SUMS.txt`, takes the notes from `docs/releases/<tag>.md`, and publishes the files to GitHub Releases.
 
 Android release builds require the repository's Android signing configuration. The Android workflow uses the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` secrets and reads the key alias from the keystore. For a keystore that requires a separate key password, configure `KEY_PASSWORD` as well.
 
@@ -490,19 +213,6 @@ aenet/
 | GitHub Actions | Automated builds and release publishing |
 
 ÆNET's own source code is licensed under MIT. Third-party components retain their own licenses and notices. See [NOTICE.md](NOTICE.md) for component attribution, source links, and license details.
-
-## Contributing
-
-Bug reports, reproducible issues, and code contributions are welcome.
-
-Before opening an issue:
-
-1. Search existing issues for the same problem.
-2. Use the latest official release when possible.
-3. Include the platform and version, steps to reproduce, and sanitized logs.
-4. Never include private server links, passwords, UUIDs, subscription URLs, or local server-list files.
-
-For security vulnerabilities, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
 ## License
 

@@ -1,6 +1,29 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.0.2]
+### Changed
+- Ping checks the port first (1.5 s limit), then sends one request (3 s limit).
+- Android tests four servers at a time.
+
+### Fixed
+- New servers with an untrusted or mismatched certificate could fail to ping.
+- A stuck delay test could let native work pile up.
+- Windows no longer rejects UDP transports in the TCP pre-check.
+
+## [2.0.1]
+### Added
+- Universal, arm64-v8a and armeabi-v7a APKs. The in-app updater picks the matching one.
+
+### Changed
+- Servers stay on the one you select. Automatic switching was removed.
+- Start after reboot waits for a validated network.
+
+### Fixed
+- Garbled app name in Windows Add/Remove Programs.
+- Ping button could stay busy after rotating the screen.
+- Connecting on Windows no longer stops running pings.
+
 ## [2.0.0] - 2026-12-21
 ### Changed
 - Android and Windows: redesigned interface with a central connection panel, visible Servers / Subscriptions / Diagnose / Settings navigation, clearer server cards, and a compact Add button beside the filters.
@@ -13,7 +36,7 @@ All notable changes are listed here. Format based on Keep a Changelog.
 ### Fixed
 - Windows: the New server / Edit server dialog, the Core log and the Share link box scroll without a scrollbar, the same as the server list, with the same fade at the bottom edge to show there is more below.
 
-## [Unreleased]
+## [Earlier]
 ### Changed
 - User-visible text uses the ÆNET spelling everywhere, the installer included, while file names, paths, registry keys and the exe stay ASCII. The installer is saved as UTF-8 with a BOM, which is what fixes the "Ã†NET" that appeared in Add/Remove Programs.
 - Windows sorts the server list the same way Android does: measured pings ascending, a favorite only breaking ties.
@@ -37,5 +60,5 @@ All notable changes are listed here. Format based on Keep a Changelog.
 - Windows: layout now matches Android (header, Add button, More menu, server cards). See docs/UI-SPEC.md.
 - Windows 10/11 app (.NET Framework 4.8, WPF) with the same AMOLED look as the Android app.
 - Windows installer (Inno Setup) and portable build.
-- Server editor with every field, add by hand, paste, subscriptions, ping, failover.
+- Server editor with every field, add by hand, paste, subscriptions, ping.
 - Android app: Trojan, VLESS, VMess, Shadowsocks, QR, subscriptions, diagnose screen.

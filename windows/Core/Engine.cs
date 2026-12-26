@@ -270,14 +270,14 @@ public static class Engine
         return false;
     }
 
-    public static async Task<int> TcpPingAsync(string host, int port)
+    public static async Task<int> TcpPingAsync(string host, int port, int timeoutMs = 4000)
     {
         try
         {
             using var c = new TcpClient();
             var sw = Stopwatch.StartNew();
             var t = c.ConnectAsync(host, port);
-            if (await Task.WhenAny(t, Task.Delay(4000)) != t) return -1;
+            if (await Task.WhenAny(t, Task.Delay(timeoutMs)) != t) return -1;
             await t;
             return (int)sw.ElapsedMilliseconds;
         }
@@ -330,7 +330,8 @@ public static class Engine
         try { exe = ExePath(); } catch { return -2; }
         // cheap pass first: a server that does not answer on its own port cannot give a real delay, and
         // this keeps a ping-all on twenty servers from starting an xray copy for every dead one
-        if (await TcpPingAsync(src.Address, src.Port) < 0) return -1;
+        var udp = src.Network == "kcp" || src.Network == "quic" || src.Network == "xhttp";
+        if (!udp && await TcpPingAsync(src.Address, src.Port, 1500) < 0) return -1;
         await Slots.WaitAsync();
         Process p = null;
         var cfg = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aenet-" + Guid.NewGuid().ToString("N") + ".json");
@@ -364,10 +365,10 @@ public static class Engine
                 await Task.Delay(100);
             }
             if (!up) return -1;
-            var budget = Stopwatch.StartNew(); // both urls share 5 seconds
-            foreach (var url in new[] { "https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204" })
+            var budget = Stopwatch.StartNew(); // 3 seconds for the request
+            foreach (var url in new[] { "https://cp.cloudflare.com/generate_204" })
             {
-                var left = TimeSpan.FromSeconds(5) - budget.Elapsed;
+                var left = TimeSpan.FromSeconds(3) - budget.Elapsed;
                 if (left <= TimeSpan.Zero) break;
                 try
                 {

@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
  * comes back later already shows it.
  */
 object Pinger {
-    /** three at a time: thirty servers at once on an M31 is heat and battery, not a faster ping */
-    private const val PARALLEL = 3
+    /** bounded on purpose: testing every server at once heats the phone without finishing sooner */
+    private const val PARALLEL = 4
     private val pool = Executors.newFixedThreadPool(PARALLEL)
     private val ids = Collections.synchronizedSet(mutableSetOf<String>())
     private val main = Handler(Looper.getMainLooper())

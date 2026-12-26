@@ -48,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -77,48 +79,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          cat > notes.md <<'NOTES'
-          ## ÆNET v2.0.1
-
-          **العربي**
-
-          الإصدار ده بيجيب الاسم ÆNET لكل الناس، ويصلّح الاستقرار، وبيدّي نسخة لكل معمارية.
-
-          **ملفات الأندرويد الثلاثة:**
-          - `AENET-Android-universal-v2.0.1.apk` — **universal**: فيه المكتبات لـarm64-v8a وarmeabi-v7a مع بعض، شغال على الاتنين، وده اللي تختاره لو مش متأكد.
-          - `AENET-Android-arm64-v8a-v2.0.1.apk` — **arm64-v8a = 64-بت**: للأجهزة الحديثة. ده اللي كان بينزل قبل كده.
-          - `AENET-Android-armeabi-v7a-v2.0.1.apk` — **armeabi-v7a = 32-بت**: للأجهزة اللي رومها 32-بت زي Galaxy A10 (SM-A105): المعالج 64-بت بس النظام بيقبل armeabi-v7a فقط، وده اللي كان بيمنع التثبيت.
-
-          **اللي اتغيّر:**
-          - الاسم الظاهر ÆNET في كل مكان، والانستولر بقى UTF-8 مع BOM فمفيش "Ã†NET" في Add/Remove Programs، والاختصار بقى `ÆNET.lnk`.
-          - البينج بقى قياس واحد سريع بدل تحضير كامل لكل سيرفر، ومفيش كتابة في `servers.json` أثناء البينج، والعدادات مش بتتسرّب فزر البينج مش بيقفل بعد تدوير الشاشة.
-          - الاتصال بعد الريبوت بقى في خدمة foreground بتستنى شبكة متحققة قبل أول محاولة.
-          - خدمة المراقبة بتبدأ من الشاشة وقت الاتصال مش من broadcast.
-          - الويندوز: Connect مش بيقتل بينجات شغالة، ونسخ xray محدودة، ومفتاح البروكسي بقى ASCII مع قراءة القديم.
-          - الترتيب بقى واحد في الاتنين: بينج تصاعدي والمفضلة كسر تعادل.
-          - التوثيق مابقاش بيتكلم عن فيلوفر مش موجود.
-
-          **English**
-
-          This release brings the ÆNET name to everyone, fixes stability, and ships one APK per architecture.
-
-          **The three Android files:**
-          - `AENET-Android-universal-v2.0.1.apk` - **universal**: carries both arm64-v8a and armeabi-v7a libraries, runs on either, pick this one if unsure.
-          - `AENET-Android-arm64-v8a-v2.0.1.apk` - **arm64-v8a = 64-bit**: modern phones, the same APK as before.
-          - `AENET-Android-armeabi-v7a-v2.0.1.apk` - **armeabi-v7a = 32-bit**: phones whose ROM is 32-bit only, like the Galaxy A10 (SM-A105), a 64-bit chip with an armeabi-v7a only system, which is why the old APK refused to install.
-
-          **What changed:**
-          - The visible name is ÆNET everywhere; the installer is UTF-8 with a BOM so Add/Remove Programs no longer shows "Ã†NET", and the shortcut is `ÆNET.lnk`.
-          - A ping is now a single fast measurement instead of a full prepare per server, nothing is written to `servers.json` while pinging, and the in-flight counter cannot leak, so the ping button no longer locks up after a rotation.
-          - Start after reboot runs in a foreground service that waits for a validated network before the first attempt.
-          - The monitor service starts from the screen on connect instead of from a broadcast.
-          - Windows: Connect no longer kills running pings, xray copies are bounded, and the proxy backup key is ASCII while still reading the old spelling.
-          - Both platforms sort the same way: ping ascending, favorite only as a tie break.
-          - The docs no longer describe a failover the app does not have.
-
-          `SHA256SUMS.txt` covers every file below.
-          NOTES
-
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          test -f "$NOTES" || { echo "::error::$NOTES is missing"; exit 1; }
+          cp "$NOTES" notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "ÆNET $GITHUB_REF_NAME" --notes-file notes.md --verify-tag || true
           # the universal APK is uploaded first so it heads the asset list

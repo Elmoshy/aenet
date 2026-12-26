@@ -11,7 +11,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>AENET</AssemblyName>
     <!-- the About box and the update check read this. The release build overrides it with the tag -->
-    <Version>2.0.0</Version>
+    <Version>2.0.2</Version>
     <RootNamespace>BatV2</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <DebugType>none</DebugType>

@@ -121,44 +121,38 @@ object Engine {
     private const val TEST_TIMEOUT_MS = 5_000L
 
     /**
-     * A ping-all starts one test per server, and cancel() does not interrupt the native call: a test that
-     * overruns its 5 seconds keeps running inside the core. Four fixed threads bound the native work at
-     * four, and the counter bounds the callers: a fifth ping fails at once instead of queueing behind a
-     * hung core. The slot is released in timedDelay's own finally, so a cancelled task cannot leak it.
+     * cancel() cannot interrupt the native call, so an overrun test keeps running inside the core. Its slot
+     * is released only when the call really returns, which keeps the native work bounded at TEST_THREADS.
      */
-    private const val TEST_THREADS = 4
+    private const val TEST_THREADS = 8
     private val testPool = Executors.newFixedThreadPool(TEST_THREADS)
     private val inFlight = AtomicInteger(0)
 
-    /** one delay test with a hard limit; the slot is taken and released around the whole call */
+    /** one delay test with a hard limit for the caller */
     private fun timedDelay(json: String, url: String, ms: Long): Long {
-        // check and take in one atomic step: a task cancelled before it ever started never runs its body,
-        // so the release belongs to this function's finally and not to the submitted task
         if (inFlight.incrementAndGet() > TEST_THREADS) {
             inFlight.decrementAndGet()
             throw IllegalStateException("the core is busy with earlier tests")
         }
-        try {
-            val f = testPool.submit(Callable { Libv2ray.measureOutboundDelay(json, url) })
-            return try { f.get(ms, TimeUnit.MILLISECONDS) }
-            catch (e: TimeoutException) { f.cancel(true); throw IllegalStateException("timeout") }
-            catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
-        } finally {
-            inFlight.decrementAndGet()
-        }
+        val f = testPool.submit(Callable {
+            try { Libv2ray.measureOutboundDelay(json, url) } finally { inFlight.decrementAndGet() }
+        })
+        return try { f.get(ms, TimeUnit.MILLISECONDS) }
+        catch (e: TimeoutException) { throw IllegalStateException("timeout") }
+        catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
     }
 
     /** Real delay through the proxy in ms. All test urls share one 5 second budget. */
     @Suppress("UNCHECKED_CAST")
-    private fun measure(cfg: String): Long {
+    private fun measure(cfg: String, budgetMs: Long = TEST_TIMEOUT_MS, urls: Int = 3): Long {
         val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
         root.remove("routing"); root.remove("dns")
         root["routing"] = mapOf("domainStrategy" to "IPIfNonMatch")
         root["dns"] = mapOf("servers" to listOf("1.1.1.1"))
         val json = Json.write(root)
         var last: Exception = IllegalStateException("no response")
-        val end = System.currentTimeMillis() + TEST_TIMEOUT_MS
-        for (u in TEST_URLS) {
+        val end = System.currentTimeMillis() + budgetMs
+        for (u in TEST_URLS.take(urls)) {
             val left = end - System.currentTimeMillis()
             if (left <= 0) break
             try {
@@ -228,15 +222,39 @@ object Engine {
         return Prepared(s, cfg, delay, err, pinned)
     }
 
+    private const val PING_TCP_MS = 1_500
+    private const val PING_TIMEOUT_MS = 3_000L
+
+    /** pins read during pings, kept in memory only: a ping never rewrites servers.json */
+    private val pingPins = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** false when the server port does not even accept a connection; UDP transports are not checked this way */
+    private fun reachable(s: Server): Boolean {
+        if (s.network != "tcp" && s.network != "ws" && s.network != "grpc" && s.network != "httpupgrade") return true
+        return try {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(resolveIp(s.address) ?: s.address, s.port), PING_TCP_MS) }
+            true
+        } catch (e: Exception) { false }
+    }
+
     /**
-     * A ping is a measurement and nothing else: build the config and time one request through it, with
-     * no certificate fetch and no testConfig pass. A ping-all on 30 servers then costs one native test
-     * each instead of a TLS handshake, a native parse and a test per server.
+     * A fast ping: drop dead ports first, then time a single request through the server.
      * Throws with the core's own message. Call off the main thread.
      */
-    fun probeDelay(s: Server): Long {
+    fun probeDelay(s0: Server): Long {
+        if (!reachable(s0)) throw IllegalStateException("the server port is unreachable")
+        var s = s0
+        if ((s.autoPin || Prefs.autoPin) && s.security == "tls" && s.vcn.isBlank() && s.pin.isBlank()) {
+            val key = "${s.address}:${s.port}:${s.sni}"
+            val cached = pingPins[key]
+            if (cached != null) s = s.copy(pin = cached)
+            else {
+                val r = pinIfBad(s, false)
+                if (r.second) { s = r.first; pingPins[key] = s.pin }
+            }
+        }
         val d = measure(ConfigFactory.full(s, template(), isLegacyCore(), resolveIp(s.address),
-            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers()))
+            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers()), PING_TIMEOUT_MS, 1)
         AppLog.add("${s.name}: $d ms")
         return d
     }

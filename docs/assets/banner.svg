@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" font-family="Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="1200" height="320" rx="24" fill="#07101d"/>
+<text x="70" y="150" font-size="84" font-weight="700" fill="#eaf1fb">ÆNET</text>
+<text x="74" y="200" font-size="26" fill="#8d9bb2">Xray client for Android and Windows</text>
+<g stroke="#3ee6a8" stroke-width="3" fill="#0f1b2d"><path d="M690 160H1090" stroke-dasharray="14 10" fill="none"/><circle cx="690" cy="160" r="46"/><circle cx="890" cy="160" r="60"/><circle cx="1090" cy="160" r="46"/></g>
+<g fill="#eaf1fb" font-size="18" text-anchor="middle"><text x="690" y="166">Device</text><text x="890" y="166">Server</text><text x="1090" y="166">Web</text></g></svg>

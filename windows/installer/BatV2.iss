@@ -3,7 +3,7 @@
 ; in Add/Remove Programs into "Ã†NET". File names, the install folder and the exe stay ASCII.
 #define AppName "ÆNET"
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.0.2"
 #endif
 
 [Setup]
