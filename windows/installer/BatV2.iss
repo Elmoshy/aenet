@@ -36,13 +36,18 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Type: files; Name: "{app}\BatV2.exe"
 Type: files; Name: "{autoprograms}\BatV2.lnk"
 Type: files; Name: "{autodesktop}\BatV2.lnk"
+; shortcuts from the builds that wrote the name in plain ASCII
+Type: files; Name: "{autoprograms}\AENET.lnk"
+Type: files; Name: "{autodesktop}\AENET.lnk"
 
 [Files]
 Source: "..\dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\AENET"; Filename: "{app}\AENET.exe"
-Name: "{autodesktop}\AENET"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
+; the shortcut is a file name, but Windows and NTFS handle the ligature, and the script is UTF-8
+; with a BOM, so the Start menu entry reads ÆNET like the rest of the app
+Name: "{autoprograms}\ÆNET"; Filename: "{app}\AENET.exe"
+Name: "{autodesktop}\ÆNET"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\AENET.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
