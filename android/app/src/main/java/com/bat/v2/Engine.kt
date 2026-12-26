@@ -122,27 +122,30 @@ object Engine {
 
     /**
      * A ping-all starts one test per server, and cancel() does not interrupt the native call: a test that
-     * overruns its 5 seconds keeps running inside the core. An unbounded pool therefore left one thread
-     * per server behind after a ping-all on 30 servers. Four fixed threads plus a count of the calls still
-     * inside the core means a hung core can hold at most four; once they are all taken the next ping fails
-     * at once instead of opening another thread.
+     * overruns its 5 seconds keeps running inside the core. Four fixed threads bound the native work at
+     * four, and the counter bounds the callers: a fifth ping fails at once instead of queueing behind a
+     * hung core. The slot is released in timedDelay's own finally, so a cancelled task cannot leak it.
      */
     private const val TEST_THREADS = 4
     private val testPool = Executors.newFixedThreadPool(TEST_THREADS)
     private val inFlight = AtomicInteger(0)
 
-    /** one delay test with a hard limit; the slot stays taken until the native call really returns */
+    /** one delay test with a hard limit; the slot is taken and released around the whole call */
     private fun timedDelay(json: String, url: String, ms: Long): Long {
-        if (inFlight.get() >= TEST_THREADS) throw IllegalStateException("the core is busy with earlier tests")
-        inFlight.incrementAndGet()
-        val f = try {
-            testPool.submit(Callable {
-                try { Libv2ray.measureOutboundDelay(json, url) } finally { inFlight.decrementAndGet() }
-            })
-        } catch (e: Exception) { inFlight.decrementAndGet(); throw e }
-        return try { f.get(ms, TimeUnit.MILLISECONDS) }
-        catch (e: TimeoutException) { f.cancel(true); throw IllegalStateException("timeout") }
-        catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
+        // check and take in one atomic step: a task cancelled before it ever started never runs its body,
+        // so the release belongs to this function's finally and not to the submitted task
+        if (inFlight.incrementAndGet() > TEST_THREADS) {
+            inFlight.decrementAndGet()
+            throw IllegalStateException("the core is busy with earlier tests")
+        }
+        try {
+            val f = testPool.submit(Callable { Libv2ray.measureOutboundDelay(json, url) })
+            return try { f.get(ms, TimeUnit.MILLISECONDS) }
+            catch (e: TimeoutException) { f.cancel(true); throw IllegalStateException("timeout") }
+            catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
+        } finally {
+            inFlight.decrementAndGet()
+        }
     }
 
     /** Real delay through the proxy in ms. All test urls share one 5 second budget. */

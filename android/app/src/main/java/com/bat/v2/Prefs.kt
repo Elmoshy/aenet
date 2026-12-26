@@ -30,7 +30,7 @@ object Prefs {
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()
         set(v) { sp().edit().putStringSet("bypass", HashSet(v)).apply() }
 
-    /** never give up: keep restarting and switching servers (one try a minute) instead of stopping after a few failures */
+    /** never give up: keep restarting the selected server (one try a minute) instead of stopping after a few failures */
     var keepAlive: Boolean
         get() = sp().getBoolean("keepAlive", true)
         set(v) { sp().edit().putBoolean("keepAlive", v).apply() }

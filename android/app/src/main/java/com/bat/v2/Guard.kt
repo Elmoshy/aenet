@@ -19,8 +19,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Lives as long as the app process: tracks the tunnel state and speed, checks that traffic really flows,
- * restarts the tunnel when it dies and moves to another server when restarting does not help.
+ * Lives as long as the app process: tracks the tunnel state and speed, checks that traffic really flows and
+ * restarts the selected server when it dies. There is no switching to another server: the server the user
+ * picked is the server that connects.
  * Note: a restart from the background needs the VPN permission already granted (it is after the first connect).
  */
 object Guard {

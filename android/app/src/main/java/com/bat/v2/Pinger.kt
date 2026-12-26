@@ -34,11 +34,18 @@ object Pinger {
         pool.execute {
             var d = -1L
             var err: String? = null
-            try { d = Engine.probeDelay(s) } catch (e: Exception) { err = e.message ?: e.toString() }
-            Guard.pings[s.id] = d
-            ids.remove(s.id)          // removed in the worker, so a dead screen can never leak the id
-            val cb = onUpdate
-            if (cb != null) main.post { cb(s, d, err) }
+            try {
+                d = Engine.probeDelay(s)
+            } catch (t: Throwable) {
+                err = t.message ?: t.toString()
+            } finally {
+                // the result and the id are cleared here, never in the UI callback: a screen that went
+                // away must not be able to leave a row stuck on "···"
+                Guard.pings[s.id] = d
+                ids.remove(s.id)
+                val cb = onUpdate
+                if (cb != null) main.post { cb(s, d, err) }
+            }
         }
         return true
     }

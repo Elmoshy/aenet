@@ -58,7 +58,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // ---- keep alive
         c = section("Keep VPN alive")
-        switchRow(c, "Never give up", "Keep restarting and switching servers, one try a minute, instead of stopping after a few failures", { Prefs.keepAlive }) { Prefs.keepAlive = it }
+        switchRow(c, "Never give up", "Keep restarting the selected server, one try a minute, instead of stopping after a few failures", { Prefs.keepAlive }) { Prefs.keepAlive = it }
         switchRow(c, "Start after reboot", "Reconnect to the last server when the phone restarts. Connect once first so the VPN permission is granted", { Prefs.startOnBoot }) { Prefs.startOnBoot = it }
         batterySub = row(c, "Battery optimization", "") { openOrToast(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         row(c, "Block connections without VPN",
