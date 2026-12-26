@@ -1,0 +1,15 @@
+name: Android 32-bit
+# A universal APK (arm64-v8a + armeabi-v7a) for phones whose ROM is 32-bit even when the
+# chip is 64-bit, like the Samsung A10 (SM-A105). It reuses the Android workflow with the
+# abis input, so the release build stays arm64-only and nothing in the release path changes.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-32bit.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    uses: ./.github/workflows/android.yml
+    with:
+      abis: arm64-v8a,armeabi-v7a
+    secrets: inherit
