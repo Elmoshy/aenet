@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The only file that talks to the engine module. Everything else is plain app code. */
 object Engine {
@@ -33,7 +34,8 @@ object Engine {
     lateinit var app: Context
         private set
 
-    class Prepared(val server: Server, val config: String, val delay: Long, val error: String?)
+    /** [pinned] = the certificate was pinned while testing, so the caller has to save the server */
+    class Prepared(val server: Server, val config: String, val delay: Long, val error: String?, val pinned: Boolean = false)
 
     fun install(c: Context) { app = c.applicationContext }
 
@@ -117,11 +119,27 @@ object Engine {
     }
 
     private const val TEST_TIMEOUT_MS = 5_000L
-    private val testPool = Executors.newCachedThreadPool()
 
-    /** one delay test with a hard limit; a native call that overruns is left to finish on its own */
+    /**
+     * A ping-all starts one test per server, and cancel() does not interrupt the native call: a test that
+     * overruns its 5 seconds keeps running inside the core. An unbounded pool therefore left one thread
+     * per server behind after a ping-all on 30 servers. Four fixed threads plus a count of the calls still
+     * inside the core means a hung core can hold at most four; once they are all taken the next ping fails
+     * at once instead of opening another thread.
+     */
+    private const val TEST_THREADS = 4
+    private val testPool = Executors.newFixedThreadPool(TEST_THREADS)
+    private val inFlight = AtomicInteger(0)
+
+    /** one delay test with a hard limit; the slot stays taken until the native call really returns */
     private fun timedDelay(json: String, url: String, ms: Long): Long {
-        val f = testPool.submit(Callable { Libv2ray.measureOutboundDelay(json, url) })
+        if (inFlight.get() >= TEST_THREADS) throw IllegalStateException("the core is busy with earlier tests")
+        inFlight.incrementAndGet()
+        val f = try {
+            testPool.submit(Callable {
+                try { Libv2ray.measureOutboundDelay(json, url) } finally { inFlight.decrementAndGet() }
+            })
+        } catch (e: Exception) { inFlight.decrementAndGet(); throw e }
         return try { f.get(ms, TimeUnit.MILLISECONDS) }
         catch (e: TimeoutException) { f.cancel(true); throw IllegalStateException("timeout") }
         catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
@@ -153,33 +171,40 @@ object Engine {
     }
 
     /**
-     * Paste-and-go: test the server and, if only the certificate is the problem
-     * (fake SNI, renewed certificate), pin the certificate the server presents and test again. No dialogs.
-     * Throws only for config errors. Call off the main thread.
+     * Paste-and-go: when the normal certificate check would refuse the server (fake SNI, renewed
+     * certificate) the certificate the server really presents is pinned. force = the tunnel just failed
+     * on the certificate, so re-pin a renewed one. Nothing is saved here: a ping must never rewrite
+     * servers.json, so the caller saves the returned server once, after the last measurement.
      */
-    /** pins the certificate the server presents when the normal check would refuse it (or when forced) */
-    private fun pinIfBad(store: Store, s: Server, force: Boolean): Server {
+    private fun pinIfBad(s: Server, force: Boolean): Pair<Server, Boolean> {
         return try {
             val info = CertFetcher.inspect(resolveIp(s.address) ?: s.address, s.port, s.sni.ifBlank { s.address })
             if ((force || info.bad) && info.sha256 != s.pin) {
                 val why = if (info.expired) "expired" else if (!info.nameMatches) "does not match the SNI" else if (!info.trusted) "not trusted" else "changed"
                 AppLog.add("${s.name}: certificate $why, pinning ${info.sha256.take(12)}")
-                val ns = s.copy(pin = info.sha256)
-                store.upsert(ns)
-                ns
-            } else s
+                s.copy(pin = info.sha256) to true
+            } else s to false
         } catch (e: Exception) {
             AppLog.add("${s.name}: cannot read the server certificate: " + (e.message ?: e.toString()))
-            s
+            s to false
         }
     }
 
-    fun prepare(store: Store, s0: Server): Prepared {
+    /**
+     * Test the server and, if only the certificate is the problem, pin the certificate it presents and
+     * test again. No dialogs, and no store writes: [Prepared.pinned] tells the caller to save the server.
+     * Throws only for config errors. Call off the main thread.
+     */
+    fun prepare(s0: Server): Prepared {
         var s = s0
+        var pinned = false
         val autoPin = (s.autoPin || Prefs.autoPin) && s.security == "tls" && s.vcn.isBlank()
         // Look at the certificate before the first test: the core refuses a fake SNI or an expired
         // certificate with a vague "closed pipe" and wastes several slow attempts.
-        if (autoPin && s.pin.isBlank()) s = pinIfBad(store, s, false)
+        if (autoPin && s.pin.isBlank()) {
+            val r = pinIfBad(s, false)
+            s = r.first; pinned = pinned || r.second
+        }
 
         var cfg = buildConfig(s)
         var delay = -1L
@@ -188,15 +213,28 @@ object Engine {
 
         // the server may have renewed its certificate since we pinned it
         if (err != null && err != "timeout" && autoPin) {
-            val ns = pinIfBad(store, s, certProblem(err))
-            if (ns !== s) {
-                s = ns
+            val r = pinIfBad(s, certProblem(err))
+            if (r.second) {
+                s = r.first; pinned = true
                 cfg = buildConfig(s)
                 err = null
                 try { delay = measure(cfg) } catch (e: Exception) { err = e.message ?: e.toString() }
             }
         }
         if (err != null) AppLog.add("${s.name}: test failed: $err") else AppLog.add("${s.name}: $delay ms")
-        return Prepared(s, cfg, delay, err)
+        return Prepared(s, cfg, delay, err, pinned)
+    }
+
+    /**
+     * A ping is a measurement and nothing else: build the config and time one request through it, with
+     * no certificate fetch and no testConfig pass. A ping-all on 30 servers then costs one native test
+     * each instead of a TLS handshake, a native parse and a test per server.
+     * Throws with the core's own message. Call off the main thread.
+     */
+    fun probeDelay(s: Server): Long {
+        val d = measure(ConfigFactory.full(s, template(), isLegacyCore(), resolveIp(s.address),
+            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers()))
+        AppLog.add("${s.name}: $d ms")
+        return d
     }
 }

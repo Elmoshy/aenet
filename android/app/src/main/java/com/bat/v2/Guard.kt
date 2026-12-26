@@ -229,7 +229,8 @@ object Guard {
 
     /** @param requireOk only start when the test passes */
     private fun tryStart(store: Store, s: Server, requireOk: Boolean): Boolean {
-        val r = try { Engine.prepare(store, s) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return false }
+        val r = try { Engine.prepare(s) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return false }
+        if (r.pinned) store.upsert(r.server)
         pings[r.server.id] = if (r.error == null) r.delay else -1L
         if (requireOk && r.error != null) return false
         try { Engine.startBackground(r.server, r.config) } catch (e: Exception) {

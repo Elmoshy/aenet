@@ -64,11 +64,8 @@ class MainActivity : AppCompatActivity() {
     private val servers = mutableListOf<Server>()
     /** what the list shows right now (all servers, or favorites only) */
     private val visible = mutableListOf<Server>()
-    private val pool = Executors.newFixedThreadPool(8)
     private lateinit var adapter: ServerAdapter
     private lateinit var rv: RecyclerView
-    /** ids with a ping in flight; the list re-sorts once, when the last one lands */
-    private val pingingIds = mutableSetOf<String>()
     private var scrollToTopAfterPing = false
 
     private lateinit var tvStatus: TextView
@@ -118,6 +115,9 @@ class MainActivity : AppCompatActivity() {
         imgPowerRing = findViewById(R.id.imgPowerRing)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
         favOnly = savedInstanceState?.getBoolean("favOnly", false) ?: false
+        // a rotation keeps the connect in flight only while the engine still reports CONNECTING
+        connecting = savedInstanceState?.getBoolean("connecting", false) == true &&
+            Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTING
 
         // the stored order is the display order: a ping sort saves its ranking there
         servers.addAll(store.load())
@@ -175,11 +175,15 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", tab)
         outState.putBoolean("favOnly", favOnly)
+        outState.putBoolean("connecting", connecting)
     }
 
     override fun onResume() {
         super.onResume()
         Guard.onChange = { runOnUiThread { render() } }
+        // a measurement that finished while another screen was in front lands here
+        Pinger.onUpdate = { s, d, err -> onPingDone(s, d, err) }
+        if (!Pinger.pinging()) refreshList()
         // an automatic update may start/finish while this screen is visible
         SubUpdater.onChanged = {
             if (!isDestroyed) {
@@ -198,12 +202,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         Guard.onChange = null
+        Pinger.onUpdate = null
         SubUpdater.onChanged = null
         super.onPause()
     }
 
     override fun onDestroy() {
-        pool.shutdownNow()
         super.onDestroy()
     }
 
@@ -402,18 +406,21 @@ class MainActivity : AppCompatActivity() {
         val attempt = ++connectAttempt
         render()
         pool.execute {
-            val r = try { Engine.prepare(store, s) } catch (e: Exception) {
+            val r = try { Engine.prepare(s) } catch (e: Exception) {
                 runOnUiThread { if (!isDestroyed && attempt == connectAttempt) { connecting = false; showError(e.message ?: e.toString()); render() } }
                 return@execute
             }
             runOnUiThread {
                 if (isDestroyed || attempt != connectAttempt || !connecting) return@runOnUiThread
                 Guard.pings[r.server.id] = if (r.error == null) r.delay else -1L
-                if (r.server != s) reload()
+                if (r.pinned) { store.upsert(r.server); reload() }
                 showError(r.error)
                 try {
                     Guard.currentId = r.server.id
                     Engine.start(this, r.server, r.config)
+                    // the monitor service keeps the process (and Guard) alive; starting it here, from the
+                    // screen the user just used, is the one place Android always allows it
+                    KeepService.start(this)
                 } catch (e: Exception) { connecting = false; showError(e.message ?: e.toString()) }
                 render()
             }
@@ -433,39 +440,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun pingOne(s: Server) {
         showError(null)
-        if (!pingingIds.add(s.id)) return        // already measuring this one
-        Guard.pings[s.id] = -2L
+        if (!Pinger.ping(s)) return        // already measuring this one
         val i0 = visible.indexOfFirst { it.id == s.id }
         if (i0 >= 0) adapter.notifyItemChanged(i0)
-        pool.execute {
-            var changed = false
-            val err: String? = try {
-                val r = Engine.prepare(store, s)
-                changed = r.server != s          // the certificate got pinned on the way
-                Guard.pings[s.id] = if (r.error == null) r.delay else -1L
-                r.error
-            } catch (e: Exception) { Guard.pings[s.id] = -1L; e.message ?: e.toString() }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                pingingIds.remove(s.id)
-                if (changed) reload()
-                if (pingingIds.isEmpty()) {
-                    // sort once, after the last measurement, so the list does
-                    // not jump around while a ping-all is still running; a
-                    // single ping sorts here too, by the pings known so far
-                    sortByPing()
-                    if (scrollToTopAfterPing) {
-                        scrollToTopAfterPing = false
-                        rv.scrollToPosition(0)
-                    }
-                } else {
-                    val i = visible.indexOfFirst { it.id == s.id }
-                    if (i >= 0) adapter.notifyItemChanged(i)
-                }
-                render()
-                if (err != null && s.id == selected()?.id) showError(err)
+        render()
+    }
+
+    /**
+     * A measurement landed, possibly while another screen was in front. The list re-sorts once, after the
+     * last one, so it does not jump around while a ping-all is still running; a single ping sorts here too.
+     */
+    private fun onPingDone(s: Server, d: Long, err: String?) {
+        if (isDestroyed) return
+        if (!Pinger.pinging()) {
+            sortByPing()
+            if (scrollToTopAfterPing) {
+                scrollToTopAfterPing = false
+                rv.scrollToPosition(0)
             }
+        } else {
+            val i = visible.indexOfFirst { it.id == s.id }
+            if (i >= 0) adapter.notifyItemChanged(i)
         }
+        render()
+        if (err != null && s.id == selected()?.id) showError(err)
     }
 
     /**
@@ -804,7 +802,8 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { if (!isDestroyed) { diagSteps = partial; if (tab == 2) renderDiag() } }
             }) {
                 try {
-                    val r = Engine.prepare(store, s)
+                    val r = Engine.prepare(s)
+                    if (r.pinned) store.upsert(r.server)
                     if (r.error == null) true to "${r.delay} ms through the proxy" else false to r.error
                 } catch (e: Exception) { false to (e.message ?: e.toString()) }
             }
@@ -1246,4 +1245,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        /**
+         * Preparation and connection work, shared by every instance of the screen: a rotation must not
+         * shut the pool down under a connect that is still running.
+         */
+        val pool = Executors.newFixedThreadPool(4)
+    }
 }

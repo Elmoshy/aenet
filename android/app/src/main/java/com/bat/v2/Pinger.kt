@@ -1,0 +1,45 @@
+package com.bat.v2
+
+import android.os.Handler
+import android.os.Looper
+import com.bat.v2.core.Server
+import java.util.Collections
+import java.util.concurrent.Executors
+
+/**
+ * Ping measurements live outside the activity. Rotating the screen in the middle of a ping-all used to
+ * shut the pool down and drop the runOnUiThread that cleared the id, so rows stayed on "···" with a ping
+ * button that did nothing until the app was closed. Here the in-flight set and the results belong to the
+ * app: a measurement survives the screen going away, the result lands in [Guard.pings], and a screen that
+ * comes back later already shows it.
+ */
+object Pinger {
+    /** three at a time: thirty servers at once on an M31 is heat and battery, not a faster ping */
+    private const val PARALLEL = 3
+    private val pool = Executors.newFixedThreadPool(PARALLEL)
+    private val ids = Collections.synchronizedSet(mutableSetOf<String>())
+    private val main = Handler(Looper.getMainLooper())
+
+    /** set by the visible screen, cleared when it goes away; the measurement is kept either way */
+    @Volatile var onUpdate: ((Server, Long, String?) -> Unit)? = null
+
+    fun pinging(): Boolean = ids.isNotEmpty()
+
+    fun isPinging(id: String): Boolean = ids.contains(id)
+
+    /** false when this server is already being measured */
+    fun ping(s: Server): Boolean {
+        if (!ids.add(s.id)) return false
+        Guard.pings[s.id] = -2L
+        pool.execute {
+            var d = -1L
+            var err: String? = null
+            try { d = Engine.probeDelay(s) } catch (e: Exception) { err = e.message ?: e.toString() }
+            Guard.pings[s.id] = d
+            ids.remove(s.id)          // removed in the worker, so a dead screen can never leak the id
+            val cb = onUpdate
+            if (cb != null) main.post { cb(s, d, err) }
+        }
+        return true
+    }
+}
