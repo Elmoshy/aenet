@@ -872,22 +872,19 @@ public partial class MainWindow : Window
 
     void Save() => Store.Save(rows.Select(r => r.S));
 
-    void SortRowsPreservingSelection(Row selected = null) =>
-        ReorderRows(rows.OrderByDescending(r => r.S.Favorite).ToList(), selected);
+    // same order as Android: measured pings ascending, servers with no measurement yet next, failed ones
+    // last, and a favorite only breaks ties. Starring a server therefore never lifts it above a faster
+    // one, and the favorites filter stays a filter instead of a re-grouping of the list.
+    static int SortTier(Row r) => r.PingMs is int ms && ms > 0 ? 0 : r.Ping == "fail" ? 2 : 1;
 
-    // after a ping measurement the fastest measured server is first, full stop:
-    // this order wins over favorites-first until the next favorite toggle / add /
-    // restart regroups favorites (stably, so the ping order survives inside each
-    // group). Failed and unmeasured servers go last, keeping their relative order;
-    // favorites only break ties, and the favorites filter is untouched, so in the
-    // favorites view the fastest favorite is first. Selection is restored by
-    // object, never swapped for the fastest server, and the live connection is
-    // not touched: Guard holds its own snapshot list and index.
-    void SortRowsByPingPreservingSelection() =>
+    /// after a ping, an add, a favorite toggle and at startup the list is ordered by that rule; selection
+    /// is restored by object, never swapped for the fastest server, and the live connection is not touched
+    void SortRowsPreservingSelection(Row selected = null) =>
         ReorderRows(rows
-            .OrderBy(r => r.PingMs ?? int.MaxValue)
+            .OrderBy(SortTier)
+            .ThenBy(r => r.PingMs ?? int.MaxValue)
             .ThenByDescending(r => r.S.Favorite)
-            .ToList(), null);
+            .ToList(), selected);
 
     void ReorderRows(List<Row> ordered, Row selected)
     {
@@ -1285,7 +1282,7 @@ public partial class MainWindow : Window
     async Task PingRow(Row r)
     {
         await MeasurePing(r);
-        SortRowsByPingPreservingSelection();
+        SortRowsPreservingSelection();
         Save();
         RefreshChrome();
     }
@@ -1296,7 +1293,7 @@ public partial class MainWindow : Window
     async void PingAll_Click(object s, RoutedEventArgs e)
     {
         await Task.WhenAll(rows.ToList().Select(MeasurePing));
-        SortRowsByPingPreservingSelection();
+        SortRowsPreservingSelection();
         Save();
         RefreshChrome();
     }
