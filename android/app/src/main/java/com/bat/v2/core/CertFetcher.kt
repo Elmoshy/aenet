@@ -20,14 +20,21 @@ object CertFetcher {
     class Info(
         val sha256: String, val subject: String, val issuer: String, val notAfter: String,
         val protocol: String, val cipher: String, val trusted: Boolean, val nameMatches: Boolean,
-        val expired: Boolean = false
+        val expired: Boolean = false,
+        /** sha256 of the whole chain as base64: the form Xray's pinnedPeerCertificateChainSha256 wants */
+        val chain: String = ""
     ) {
         /** the normal certificate check of the core would refuse this server (expired, wrong name or unknown issuer) */
         val bad: Boolean get() = expired || !trusted || !nameMatches
     }
 
+    /** leaf certificate hash, hex: shown to the user */
     fun sha256(host: String, port: Int, sni: String, timeoutMs: Int = 6000): String =
         inspect(host, port, sni, timeoutMs).sha256
+
+    /** chain hash, base64: what the core pins */
+    fun chainHash(host: String, port: Int, sni: String, timeoutMs: Int = 6000): String =
+        inspect(host, port, sni, timeoutMs).chain
 
     fun inspect(host: String, port: Int, sni: String, timeoutMs: Int = 6000): Info {
         val trustAll = object : X509TrustManager {
@@ -49,10 +56,13 @@ object CertFetcher {
             val chain = session.peerCertificates.map { it as X509Certificate }.toTypedArray()
             val leaf = chain[0]
             val sha = MessageDigest.getInstance("SHA-256").digest(leaf.encoded).joinToString("") { "%02x".format(it) }
+            val chainDigest = MessageDigest.getInstance("SHA-256")
+            chain.forEach { chainDigest.update(it.encoded) }
+            val chainB64 = android.util.Base64.encodeToString(chainDigest.digest(), android.util.Base64.NO_WRAP)
             return Info(
                 sha, leaf.subjectX500Principal.name, leaf.issuerX500Principal.name, leaf.notAfter.toString(),
                 session.protocol, session.cipherSuite, systemTrusts(chain), nameMatches(leaf, name),
-                leaf.notAfter.before(java.util.Date())
+                leaf.notAfter.before(java.util.Date()), chainB64
             )
         } finally {
             try { sock.close() } catch (e: Exception) {}

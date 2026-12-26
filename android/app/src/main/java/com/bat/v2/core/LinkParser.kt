@@ -27,6 +27,10 @@ object LinkParser {
         }
     }
 
+    /** the link spellings that mean "yes": 1, true, yes, on */
+    internal fun truthy(v: String): Boolean =
+        v.trim().lowercase().let { it == "1" || it == "true" || it == "yes" || it == "on" }
+
     // ---- vless / trojan -------------------------------------------------
     private fun uriStyle(scheme: String, line: String): Server {
         val rest = line.substringAfter("://")
@@ -53,6 +57,7 @@ object LinkParser {
             fp = q["fp"] ?: "chrome", alpn = q["alpn"] ?: "",
             pin = q["pcs"] ?: "", vcn = q["vcn"] ?: "",
             autoPin = false,
+            insecure = truthy(q["allowinsecure"] ?: q["insecure"] ?: ""),
             pbk = q["pbk"] ?: "", sid = q["sid"] ?: "", spx = q["spx"] ?: "",
             fragment = q["fragment"] == "1" || q["fragment"] == "true"
         )
@@ -74,7 +79,8 @@ object LinkParser {
             network = s("net").ifBlank { "tcp" }.lowercase(), headerType = s("type").ifBlank { "none" },
             host = s("host"), path = s("path"),
             security = if (tls) "tls" else "none", sni = s("sni"), fp = s("fp").ifBlank { "chrome" }, alpn = s("alpn"),
-            autoPin = false
+            autoPin = false,
+            insecure = truthy(s("allowInsecure").ifBlank { s("allowinsecure") })
         )
     }
 

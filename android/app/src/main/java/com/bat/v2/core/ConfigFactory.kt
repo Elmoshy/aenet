@@ -20,7 +20,7 @@ object ConfigFactory {
     /** @param template full JSON the library would use; null/invalid -> built-in fallback */
     @Suppress("UNCHECKED_CAST")
     fun full(
-        s: Server, template: String?, legacyCore: Boolean, ip: String? = null,
+        s: Server, template: String?, ip: String? = null,
         logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList()
     ): String {
         val root = (try { Json.parse(template ?: "") as? Map<String, Any?> } catch (e: Exception) { null }
@@ -31,7 +31,7 @@ object ConfigFactory {
             tag != "proxy" && tag != "fragment"
         }
         val head = ArrayList<Any?>()
-        head.add(OutboundBuilder.build(s, legacyCore, ip))
+        head.add(OutboundBuilder.build(s, ip))
         if (s.fragment) head.add(OutboundBuilder.fragmentOutbound())
         root["outbounds"] = head + rest
         if (logPath != null) {

@@ -3,10 +3,7 @@ package com.bat.v2.core
 /** Server -> Xray outbound (as plain maps, serialised by Json). */
 object OutboundBuilder {
 
-    /**
-     * @param legacyCore true for old Xray cores that still understand allowInsecure but not pinnedPeerCertSha256.
-     */
-    fun build(s: Server, legacyCore: Boolean = false, ip: String? = null): Map<String, Any?> {
+    fun build(s: Server, ip: String? = null): Map<String, Any?> {
         val addr = ip ?: s.address
         val settings: Map<String, Any?> = when (s.protocol) {
             "vless" -> mapOf("vnext" to listOf(mapOf(
@@ -35,7 +32,7 @@ object OutboundBuilder {
             "tag" to "proxy",
             "protocol" to if (s.protocol == "ss") "shadowsocks" else s.protocol,
             "settings" to settings,
-            "streamSettings" to stream(s, legacyCore, ip != null)
+            "streamSettings" to stream(s, ip != null)
         )
     }
 
@@ -47,11 +44,20 @@ object OutboundBuilder {
         "streamSettings" to mapOf("sockopt" to mapOf("tcpNoDelay" to true))
     )
 
+    /**
+     * Xray wants sha256 of the certificate chain as base64 (one 32-byte hash, 44 characters with the
+     * trailing '='). Anything else is dropped: an older build stored a hex hash of the leaf certificate,
+     * which this core would reject, so those pins are simply ignored and taken again on the next test.
+     */
     fun normalizePin(p: String): String =
-        p.split(',').map { it.filter { c -> c != ':' && !c.isWhitespace() }.lowercase() }
-            .filter { it.isNotEmpty() }.joinToString(",")
+        p.split(',', ' ', '\n', '\t')
+            .map { it.trim() }
+            .filter { CHAIN_HASH.matches(it) }
+            .joinToString(",")
 
-    private fun stream(s: Server, legacyCore: Boolean, dialedByIp: Boolean): Map<String, Any?> {
+    private val CHAIN_HASH = Regex("^[A-Za-z0-9+/]{43}=$")
+
+    private fun stream(s: Server, dialedByIp: Boolean): Map<String, Any?> {
         // when we dial an IP the name must still be sent as SNI / Host
         val fallbackName = if (dialedByIp) s.address else ""
         val net = s.network.lowercase().let { if (it == "raw") "tcp" else it }
@@ -86,13 +92,11 @@ object OutboundBuilder {
                 (s.sni.ifBlank { fallbackName }).let { n -> if (n.isNotBlank()) t["serverName"] = n }
                 if (s.fp.isNotBlank()) t["fingerprint"] = s.fp
                 if (s.alpn.isNotBlank()) t["alpn"] = s.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                if (legacyCore) {
-                    // old cores cannot pin: a stored pin means "trust this server", so skip chain checks
-                    if (s.pin.isNotBlank()) t["allowInsecure"] = true
-                } else {
-                    if (s.pin.isNotBlank()) t["pinnedPeerCertSha256"] = normalizePin(s.pin)
-                    if (s.vcn.isNotBlank()) t["verifyPeerCertByName"] = s.vcn
-                }
+                // Xray 1.8.23 (the Android core) still honours allowInsecure; the pin is the real identity
+                // check and only runs when the normal chain check is skipped, so both go together.
+                val pin = normalizePin(s.pin)
+                if (s.insecure || pin.isNotEmpty()) t["allowInsecure"] = true
+                if (pin.isNotEmpty()) t["pinnedPeerCertificateChainSha256"] = pin.split(',')
                 m["tlsSettings"] = t
             }
             "reality" -> {

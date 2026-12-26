@@ -36,6 +36,8 @@ data class Server(
     val vcn: String = "",
     /** pin the server certificate automatically on first use */
     val autoPin: Boolean = false,
+    /** the link asked for allowInsecure: skip the certificate check for this server */
+    val insecure: Boolean = false,
     val pbk: String = "",
     val sid: String = "",
     val spx: String = "",
@@ -50,7 +52,8 @@ data class Server(
         "secret" to secret, "method" to method, "flow" to flow, "encryption" to encryption,
         "alterId" to alterId, "network" to network, "headerType" to headerType, "host" to host,
         "path" to path, "mode" to mode, "security" to security, "sni" to sni, "fp" to fp,
-        "alpn" to alpn, "pin" to pin, "vcn" to vcn, "autoPin" to autoPin, "pbk" to pbk,
+        "alpn" to alpn, "pin" to pin, "vcn" to vcn, "autoPin" to autoPin, "insecure" to insecure,
+        "pbk" to pbk,
         "sid" to sid, "spx" to spx, "fragment" to fragment, "sub" to sub, "favorite" to favorite
     )
 
@@ -66,7 +69,9 @@ data class Server(
                 network = s("network", "tcp"), headerType = s("headerType", "none"),
                 host = s("host"), path = s("path"), mode = s("mode"), security = s("security", "none"),
                 sni = s("sni"), fp = s("fp", "chrome"), alpn = s("alpn"), pin = s("pin"), vcn = s("vcn"),
-                autoPin = (m["autoPin"] as? Boolean) ?: false, pbk = s("pbk"), sid = s("sid"), spx = s("spx"),
+                autoPin = (m["autoPin"] as? Boolean) ?: false,
+                insecure = (m["insecure"] as? Boolean) ?: false,
+                pbk = s("pbk"), sid = s("sid"), spx = s("spx"),
                 fragment = (m["fragment"] as? Boolean) ?: false, sub = s("sub"),
                 favorite = (m["favorite"] as? Boolean) ?: false
             )
