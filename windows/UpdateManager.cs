@@ -230,11 +230,11 @@ internal static class UpdateManager
 
         if (host == "github.com" &&
             !uri.AbsolutePath.StartsWith("/Elmoshy/aenet/releases/download/", StringComparison.Ordinal))
-            throw new InvalidDataException("The redirect does not belong to Ã†NET releases");
+            throw new InvalidDataException("The redirect does not belong to ÆNET releases");
 
         if (host == "api.github.com" &&
             !uri.AbsolutePath.StartsWith("/repos/Elmoshy/aenet/releases/latest", StringComparison.Ordinal))
-            throw new InvalidDataException("The API redirect does not belong to Ã†NET");
+            throw new InvalidDataException("The API redirect does not belong to ÆNET");
     }
     private static HttpClient CreateClient(bool useTunnelProxy)
     {
@@ -260,7 +260,7 @@ internal static class UpdateManager
         if (!validHost) throw new InvalidDataException("The update URL is not hosted on GitHub");
         if (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
             !uri.AbsolutePath.StartsWith("/Elmoshy/aenet/releases/download/", StringComparison.Ordinal))
-            throw new InvalidDataException("The update URL does not belong to the Ãƒâ€ NET releases");
+            throw new InvalidDataException("The update URL does not belong to the ÆNET releases");
     }
 
     private static string GetString(JsonElement element, string property)

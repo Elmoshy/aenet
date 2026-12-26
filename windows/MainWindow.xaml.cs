@@ -88,7 +88,9 @@ public partial class MainWindow : Window
             : Math.Min(savedIndex, loaded.Count - 1);
         var selectedServer = selectedIndex >= 0 ? loaded[selectedIndex] : null;
 
-        foreach (var s in loaded.OrderByDescending(x => x.Favorite))
+        // stored order is the display order, exactly like Android: a favorite is a marker and a
+        // filter, never a re-grouping of the list on startup
+        foreach (var s in loaded)
             rows.Add(new Row(s));
 
         if (selectedServer != null)
