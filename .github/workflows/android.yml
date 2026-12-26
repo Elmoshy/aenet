@@ -22,6 +22,9 @@ on:
       abis:
         type: string
         default: arm64-v8a
+      label:
+        type: string
+        default: ''
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -89,6 +92,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Unit tests
+        run: |
+          set -e
+          gradle :app:testDebugUnitTest --no-daemon
+          echo "== unit test results"
+          find app/build/test-results -name '*.xml' -print0 | xargs -0 -r sed -n 's/.*<testsuite \(.*\)>/\1/p'
+
       - name: Build
         env:
           VER: ${{ inputs.version }}
@@ -140,6 +150,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          # the release path keeps the plain name; a universal build gets its own
-          name: ${{ (inputs.abis || 'arm64-v8a') == 'arm64-v8a' && 'AENET-android' || 'AENET-android-universal' }}
+          # a plain build keeps AENET-android; a release build says which APK it is
+          name: AENET-android${{ inputs.label && format('-{0}', inputs.label) || '' }}
           path: android/app/build/outputs/apk/release/*.apk
