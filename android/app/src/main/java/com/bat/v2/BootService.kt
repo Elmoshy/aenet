@@ -80,11 +80,12 @@ class BootService : Service() {
         var prepared: Engine.Prepared? = null
         var tries = 0
         while (tries < 3) {
-            prepared = try { Engine.prepare(s) } catch (e: Exception) {
+            val attempt = try { Engine.prepare(s) } catch (e: Exception) {
                 AppLog.add("start after reboot: " + (e.message ?: e.toString()))
                 return
             }
-            if (prepared.error == null) break
+            prepared = attempt
+            if (attempt.error == null) break
             tries++
             if (tries < 3) Thread.sleep(8_000)
         }
