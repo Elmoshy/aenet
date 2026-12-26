@@ -111,6 +111,15 @@ jobs:
             -PversionName="$V" \
             -PversionCode="$VC"
 
+      - name: Verify the launcher label
+        run: |
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APK" ] || [ -z "$AAPT" ]; then echo "::error::the apk or aapt2 is missing"; exit 1; fi
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^application-label" || true
+          LABEL="$("$AAPT" dump badging "$APK" | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -n 1)"
+          if [ "$LABEL" != "ÆNET" ]; then echo "::error::the launcher label is '$LABEL', expected ÆNET"; exit 1; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: AENET-android

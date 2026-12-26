@@ -63,6 +63,49 @@ jobs:
         run: |
           $st = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -like "*\x64\*" | Select-Object -Last 1).FullName
           & $st sign /f cert.pfx /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 installer/Output/AENET-Setup.exe
+      - name: Verify the ligature in the built files
+        run: |
+          $fail = $false
+          # a source file that a Windows tool reads and that carries a non-ASCII character must have a
+          # UTF-8 BOM, otherwise ISCC and other tools read it as ANSI and "ÆNET" becomes "Ã†NET"
+          Get-ChildItem -Recurse -Include *.cs,*.xaml,*.iss | ForEach-Object {
+            $bytes = [IO.File]::ReadAllBytes($_.FullName)
+            $text = [Text.Encoding]::UTF8.GetString($bytes)
+            if ($text -match '[^\x00-\x7F]') {
+              $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+              if (-not $bom) { Write-Host "::error file=$($_.Name)::non-ASCII text without a UTF-8 BOM"; $fail = $true }
+            }
+          }
+          # the compiled exe stores its literals as UTF-16: look for the real ligature and for the mojibake
+          $exe = (Resolve-Path "out\AENET.exe").Path
+          $utf16 = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($exe))
+          $good = ([regex]::Matches($utf16, [regex]::Escape("ÆNET"))).Count
+          $bad = ([regex]::Matches($utf16, [regex]::Escape("Ã†NET"))).Count
+          Write-Host "AENET.exe: ÆNET x$good, mojibake x$bad"
+          if ($good -lt 1) { Write-Host "::error::the exe carries no ÆNET string"; $fail = $true }
+          if ($bad -ne 0) { Write-Host "::error::the exe carries the mojibake form of the name"; $fail = $true }
+          if ($fail) { exit 1 }
+
+      - name: Install silently and read the name Windows shows
+        run: |
+          $setup = (Resolve-Path "installer\Output\AENET-Setup.exe").Path
+          $dir = Join-Path $env:RUNNER_TEMP "aenet-check"
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir" -Wait
+          $entry = Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" |
+                   ForEach-Object { Get-ItemProperty $_.PSPath } |
+                   Where-Object { $_.PSChildName -like "{B7A1D1E2*" } |
+                   Select-Object -First 1
+          if (-not $entry) { Write-Host "::error::the installer registered no uninstall entry"; exit 1 }
+          Write-Host "Add/Remove Programs shows: '$($entry.DisplayName)'"
+          $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "ÆNET.lnk"
+          Write-Host "Start menu shortcut ÆNET.lnk exists: $(Test-Path $lnk)"
+          $bad = $false
+          if ($entry.DisplayName -ne "ÆNET") { Write-Host "::error::Add/Remove Programs shows '$($entry.DisplayName)', expected ÆNET"; $bad = $true }
+          if (-not (Test-Path $lnk)) { Write-Host "::error::the Start menu shortcut is not named ÆNET"; $bad = $true }
+          $un = Join-Path $dir "unins000.exe"
+          if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait }
+          if ($bad) { exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: AENET-windows-setup
