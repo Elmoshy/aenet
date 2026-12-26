@@ -20,6 +20,24 @@ object Prefs {
         get() = sp().getBoolean("autoPin", true)
         set(v) { sp().edit().putBoolean("autoPin", v).apply() }
 
+    /**
+     * Skip the certificate check for every TLS server, the same way a link's allowInsecure does it.
+     * Off by default; a server whose link asks for it skips the check on its own.
+     */
+    var allowUnverified: Boolean
+        get() = sp().getBoolean("allowUnverified", false)
+        set(v) { sp().edit().putBoolean("allowUnverified", v).apply() }
+
+    /**
+     * One-time reset: the switch used to look always-on in the old screen, so a stored "on" is not a
+     * choice the user made. Turn it off once; from then on the switch is theirs.
+     */
+    fun resetAllowUnverifiedOnce() {
+        val p = sp()
+        if (p.getBoolean("allowUnverified.reset", false)) return
+        p.edit().putBoolean("allowUnverified", false).putBoolean("allowUnverified.reset", true).apply()
+    }
+
     /** core log level info instead of warning */
     var detailedLog: Boolean
         get() = sp().getBoolean("detailedLog", false)

@@ -91,8 +91,13 @@ object Engine {
         return try { InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress } catch (e: Exception) { null }
     }
 
+    /** the global "allow unverified certificates" switch, applied the same way a link's allowInsecure is */
+    private fun withGlobalInsecure(s: Server): Server =
+        if (Prefs.allowUnverified && s.security.equals("tls", true)) s.copy(insecure = true) else s
+
     /** Full JSON for this server, validated by the core. Throws with the core's own message. Call off the main thread. */
-    fun buildConfig(s: Server): String {
+    fun buildConfig(s0: Server): String {
+        val s = withGlobalInsecure(s0)
         val cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
         Libv2ray.testConfig(cfg)
@@ -244,8 +249,11 @@ object Engine {
                 if (r.second) { s = r.first; pingPins[key] = s.pin }
             }
         }
-        fun cfg(server: Server) = ConfigFactory.full(server, template(), resolveIp(server.address),
-            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
+        fun cfg(server: Server): String {
+            val g = withGlobalInsecure(server)
+            return ConfigFactory.full(g, template(), resolveIp(g.address),
+                logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
+        }
 
         val d = try {
             measure(cfg(s), PING_TIMEOUT_MS, 1)

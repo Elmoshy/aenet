@@ -44,6 +44,10 @@ object CertUi {
             State("Verified by name", "Certificate verified by name", "Verified",
                 "Certificate verified by name",
                 R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        Prefs.allowUnverified ->
+            State("No cert check", "Certificate check skipped for every server in Settings", "No cert",
+                "Certificate check skipped: the Unverified certificates switch in Settings is on",
+                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
         s.autoPin || Prefs.autoPin ->
             State("Unverified cert · allowed", "Unverified certificate · allowed by your setting", "U·A",
                 "U·A, Unverified Allowed: the certificate could not be verified, " +

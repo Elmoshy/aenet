@@ -1079,8 +1079,9 @@ class MainActivity : AppCompatActivity() {
             { Prefs.detailedLog }) { Prefs.detailedLog = it }
 
         c = settingsSection(root, "Certificates")
-        settingsRow(c, "Unverified certificates",
-            "Connections always pass, even when a certificate cannot be verified. ÆNET shows the state on the server card and in Diagnostics, and never blocks the connection.")
+        settingsSwitch(c, "Unverified certificates",
+            "Skip the certificate check for every TLS server, exactly like allowInsecure in a link. A server whose link already asks for it skips the check on its own",
+            { Prefs.allowUnverified }) { Prefs.allowUnverified = it }
         settingsSwitch(c, "Pin certificates automatically",
             "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents",
             { Prefs.autoPin }) { Prefs.autoPin = it }

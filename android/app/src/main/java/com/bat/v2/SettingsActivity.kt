@@ -54,6 +54,7 @@ class SettingsActivity : AppCompatActivity() {
         var c = section("Connection")
         switchRow(c, "Restart automatically", "Restart the tunnel when it stops working", { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
         switchRow(c, "Pin certificates automatically", "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents", { Prefs.autoPin }) { Prefs.autoPin = it }
+        switchRow(c, "Unverified certificates", "Skip the certificate check for every TLS server, exactly like allowInsecure in a link", { Prefs.allowUnverified }) { Prefs.allowUnverified = it }
         switchRow(c, "Detailed core log", "Uses more battery. Applies at the next connect", { Prefs.detailedLog }) { Prefs.detailedLog = it }
 
         // ---- keep alive
