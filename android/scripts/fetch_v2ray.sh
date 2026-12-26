@@ -17,6 +17,7 @@ if grep -q 'implementation(group: "", name: "libv2ray"' v2ray/build.gradle; then
 else
   echo "WARNING: could not find the libv2ray line in v2ray/build.gradle, patch it to api(...) by hand" >&2
 fi
+python3 scripts/patch_engine.py
 echo "engine ref: $REF" | tee engine-version.txt
 echo "engine commit: $SHA" | tee -a engine-version.txt
 ls -la v2ray/libs || true

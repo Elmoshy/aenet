@@ -12,11 +12,6 @@ object Prefs {
         get() = sp().getBoolean("autoReconnect", true)
         set(v) { sp().edit().putBoolean("autoReconnect", v).apply() }
 
-    /** when restarting does not help, move to the best other server */
-    var autoFailover: Boolean
-        get() = sp().getBoolean("autoFailover", true)
-        set(v) { sp().edit().putBoolean("autoFailover", v).apply() }
-
     /**
      * When the server certificate fails the normal check (fake SNI, expired, wrong name) the app pins the
      * certificate the server really presents and carries on. On by default, same behaviour as the other apps.

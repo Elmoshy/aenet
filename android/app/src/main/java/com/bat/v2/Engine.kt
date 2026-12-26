@@ -15,6 +15,11 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** The only file that talks to the engine module. Everything else is plain app code. */
 object Engine {
@@ -111,7 +116,18 @@ object Engine {
         return m.contains("x509") || m.contains("certificate") || m.contains("pinned")
     }
 
-    /** Real delay through the proxy in ms. Tries three different test urls before giving up. */
+    private const val TEST_TIMEOUT_MS = 5_000L
+    private val testPool = Executors.newCachedThreadPool()
+
+    /** one delay test with a hard limit; a native call that overruns is left to finish on its own */
+    private fun timedDelay(json: String, url: String, ms: Long): Long {
+        val f = testPool.submit(Callable { Libv2ray.measureOutboundDelay(json, url) })
+        return try { f.get(ms, TimeUnit.MILLISECONDS) }
+        catch (e: TimeoutException) { f.cancel(true); throw IllegalStateException("timeout") }
+        catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
+    }
+
+    /** Real delay through the proxy in ms. All test urls share one 5 second budget. */
     @Suppress("UNCHECKED_CAST")
     private fun measure(cfg: String): Long {
         val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
@@ -120,9 +136,12 @@ object Engine {
         root["dns"] = mapOf("servers" to listOf("1.1.1.1"))
         val json = Json.write(root)
         var last: Exception = IllegalStateException("no response")
+        val end = System.currentTimeMillis() + TEST_TIMEOUT_MS
         for (u in TEST_URLS) {
+            val left = end - System.currentTimeMillis()
+            if (left <= 0) break
             try {
-                val d = Libv2ray.measureOutboundDelay(json, u)
+                val d = timedDelay(json, u, left)
                 if (d > 0) return d
                 last = IllegalStateException("no response from $u")
             } catch (e: Exception) {
@@ -168,7 +187,7 @@ object Engine {
         try { delay = measure(cfg) } catch (e: Exception) { err = e.message ?: e.toString() }
 
         // the server may have renewed its certificate since we pinned it
-        if (err != null && autoPin) {
+        if (err != null && err != "timeout" && autoPin) {
             val ns = pinIfBad(store, s, certProblem(err))
             if (ns !== s) {
                 s = ns

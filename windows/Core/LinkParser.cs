@@ -79,7 +79,7 @@ public static class LinkParser
             Pin = G("pcs"), Vcn = G("vcn"),
             Pbk = G("pbk"), Sid = G("sid"), Spx = G("spx"),
             Fragment = G("fragment") == "1" || G("fragment") == "true",
-            AutoPin = false
+            AutoPin = true
         };
     }
 

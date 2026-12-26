@@ -754,7 +754,7 @@ public partial class MainWindow : Window
 
             if (proxyChecked && !proxyOk)
                 DiagVerdictShow("Tunnel not answering",
-                    "The server is reachable, but traffic through the live tunnel did not answer. ÆNET keeps retrying and will switch servers on its own.",
+                    "The server is reachable, but traffic through the live tunnel did not answer. ÆNET keeps retrying the same server.",
                     "#FF5252", "#5C1F1F", "#1A0707");
             else if (certWarn)
                 DiagVerdictShow("Works — certificate unverified",
@@ -1028,7 +1028,7 @@ public partial class MainWindow : Window
             record.LastAttemptUtc = DateTime.UtcNow;
             SaveSubSettings(url);
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("BatV2/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("AENET/1.0");
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length > 2_000_000)

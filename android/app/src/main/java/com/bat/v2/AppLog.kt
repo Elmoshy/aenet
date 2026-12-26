@@ -13,7 +13,7 @@ object AppLog {
     @Synchronized fun add(msg: String) {
         lines.addLast(fmt.format(Date()) + "  " + msg)
         while (lines.size > 300) lines.removeFirst()
-        Log.d("BatV2", msg)
+        Log.d("AENET", msg)
     }
 
     @Synchronized fun dump(): String = lines.joinToString("\n")

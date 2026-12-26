@@ -1,5 +1,5 @@
-; Inno Setup script. Built by the GitHub Action. Output: installer\Output\BatV2-Setup.exe
-#define AppName "BatV2"
+; Inno Setup script. Built by the GitHub Action. Output: installer\Output\AENET-Setup.exe
+#define AppName "AENET"
 #ifndef AppVersion
   #define AppVersion "2.0.0"
 #endif
@@ -11,11 +11,11 @@ AppVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\BatV2.exe
+UninstallDisplayIcon={app}\AENET.exe
 UninstallDisplayName={#AppName}
 SetupIconFile=..\icon.ico
 OutputDir=Output
-OutputBaseFilename=BatV2-Setup
+OutputBaseFilename=AENET-Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -29,19 +29,24 @@ RestartApplications=no
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
+[InstallDelete]
+Type: files; Name: "{app}\BatV2.exe"
+Type: files; Name: "{autoprograms}\BatV2.lnk"
+Type: files; Name: "{autodesktop}\BatV2.lnk"
+
 [Files]
 Source: "..\dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\BatV2.exe"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\BatV2.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\AENET.exe"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\BatV2.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AENET.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; stop the app (Windows then kills xray with it) and make sure the system proxy is not left on
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM BatV2.exe"; Flags: runhidden; RunOnceId: "KillApp"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM AENET.exe"; Flags: runhidden; RunOnceId: "KillApp"
 
 [Code]
 function InitializeSetup(): Boolean;
@@ -50,7 +55,7 @@ var
 begin
   Result := True;
   if not RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) or (Release < 528040) then
-    Result := MsgBox('BatV2 needs .NET Framework 4.8. Windows 11 and recent Windows 10 already have it.' + #13#10 +
+    Result := MsgBox('AENET needs .NET Framework 4.8. Windows 11 and recent Windows 10 already have it.' + #13#10 +
       'If the app does not start, update Windows or install it from Microsoft.' + #13#10#13#10 +
       'Continue anyway?', mbConfirmation, MB_YESNO) = IDYES;
 end;

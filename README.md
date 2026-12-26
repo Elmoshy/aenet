@@ -404,7 +404,7 @@ For example, `1.1.2` produces version code `112`. Keep each version component to
 
 - The application does not include advertisements, analytics, or an account system.
 - Server configurations are stored locally on the device.
-- Windows stores its server list under `%APPDATA%\BatV2\servers.json`.
+- Windows stores its server list under `%APPDATA%\AENET\servers.json`.
 - Android stores application data in its private app storage.
 - Subscription URLs and server credentials should be treated as sensitive information.
 - The app communicates with the configured proxy servers, subscription URLs, and GitHub endpoints used for update checks and downloads.

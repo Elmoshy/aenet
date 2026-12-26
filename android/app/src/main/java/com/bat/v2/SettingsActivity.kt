@@ -53,7 +53,6 @@ class SettingsActivity : AppCompatActivity() {
         // ---- connection
         var c = section("Connection")
         switchRow(c, "Restart automatically", "Restart the tunnel when it stops working", { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
-        switchRow(c, "Switch server automatically", "Move to the best other server when restarting does not help", { Prefs.autoFailover }) { Prefs.autoFailover = it }
         switchRow(c, "Pin certificates automatically", "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents", { Prefs.autoPin }) { Prefs.autoPin = it }
         switchRow(c, "Detailed core log", "Uses more battery. Applies at the next connect", { Prefs.detailedLog }) { Prefs.detailedLog = it }
 

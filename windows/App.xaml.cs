@@ -17,8 +17,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         bool first;
-        single = new Mutex(true, @"Local\BatV2-single-instance", out first);
-        showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BatV2-show");
+        single = new Mutex(true, @"Local\AENET-single-instance", out first);
+        showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\AENET-show");
         if (!first)
         {
             // already running (maybe hidden in the tray): ask that window to come forward

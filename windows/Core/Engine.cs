@@ -130,7 +130,7 @@ public static class Engine
             System.IO.Path.Combine(AppContext.BaseDirectory, "xray.exe")
         })
             if (File.Exists(c)) return c;
-        throw new FileNotFoundException("xray.exe not found. Put it in the xray folder next to BatV2.exe");
+        throw new FileNotFoundException("xray.exe not found. Put it in the xray folder next to AENET.exe");
     }
 
     /// info level log records every host you open, so it is OFF unless the last attempt failed with no clear reason
@@ -282,7 +282,7 @@ public static class Engine
         return false;
     }
 
-    static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);
+    static readonly SemaphoreSlim Slots = new SemaphoreSlim(6);
 
     static int FreePort()
     {
@@ -331,12 +331,15 @@ public static class Engine
                 await Task.Delay(100);
             }
             if (!up) return -1;
+            var budget = Stopwatch.StartNew(); // both urls share 5 seconds
             foreach (var url in new[] { "https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204" })
             {
+                var left = TimeSpan.FromSeconds(5) - budget.Elapsed;
+                if (left <= TimeSpan.Zero) break;
                 try
                 {
                     using var h = new HttpClientHandler { Proxy = new WebProxy($"http://127.0.0.1:{http}"), UseProxy = true };
-                    using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(8) };
+                    using var c = new HttpClient(h) { Timeout = left };
                     var sw = Stopwatch.StartNew();
                     using var r = await c.GetAsync(url);
                     if ((int)r.StatusCode == 204) return (int)sw.ElapsedMilliseconds;
@@ -432,9 +435,7 @@ public static class CertFetcher
     }
 }
 
-/// keeps the tunnel alive: health check, restart, and failover when the server
-/// stops answering: to the lowest measured ping over 30 Mbps (see Failover),
-/// or to the next server when no measured server qualifies
+/// keeps the tunnel alive: health check and restart of the selected server only
 public sealed class Guard
 {
     public event Action<string, string, string> Changed; // state, detail, error
@@ -499,12 +500,9 @@ public sealed class Guard
 
     async Task Loop(List<Server> list, int idx, CancellationToken ct)
     {
-        int fails = 0, level = 0;
+        int level = 0;
         bool connected = false;
         string note = "";
-        // servers that already failed since the last successful connection: their
-        // old ping must not pull failover straight back to them (see Failover)
-        var failedServers = new HashSet<Server>();
         try
         {
             while (!ct.IsCancellationRequested)
@@ -523,8 +521,6 @@ public sealed class Guard
                     var label = level > 0 ? $"{s.Name} (compat TLS {level})" : s.Name;
                     if (ok)
                     {
-                        fails = 0;
-                        failedServers.Clear();
                         connected = true;
                         Engine.Verbose = false;
                         Changed?.Invoke("Connected", label, "");
@@ -543,24 +539,6 @@ public sealed class Guard
                     {
                         level++;
                         note = $"retrying with compatible TLS {level} of 2. Last error: {why}";
-                        break;
-                    }
-                    fails++;
-                    if (fails >= 2 && list.Count > 1)
-                    {
-                        // same trigger as always (two failed checks); only the choice
-                        // of server changes: lowest known ping over 30 Mbps when one
-                        // is measured, otherwise the next server exactly as before.
-                        // The loop then connects to it immediately, no extra wait.
-                        failedServers.Add(s);
-                        var pick = Failover.Choose(list, idx, PingSnapshot(), failedServers);
-                        idx = pick.Index;
-                        level = 0;
-                        fails = 0;
-                        connected = false;
-                        note = pick.Preferred
-                            ? $"switched from {s.Name} to {list[idx].Name} (lowest ping {pick.PingMs} ms, {pick.SpeedMbps:0.##} Mbps). {why}"
-                            : $"switched from {s.Name}. {why}";
                         break;
                     }
                     Changed?.Invoke(connected ? "Retrying" : "Connecting", label, why);

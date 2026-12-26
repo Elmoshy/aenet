@@ -22,7 +22,7 @@ object Net {
         val c = (if (proxy != null) u.openConnection(proxy) else u.openConnection()) as HttpURLConnection
         c.connectTimeout = 12000
         c.readTimeout = 15000
-        c.setRequestProperty("User-Agent", "BatV2/1.0")
+        c.setRequestProperty("User-Agent", "AENET/1.0")
         try {
             if (c.responseCode !in 200..299) throw IOException("HTTP " + c.responseCode)
             c.inputStream.use { ins ->

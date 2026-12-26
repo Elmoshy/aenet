@@ -34,7 +34,7 @@ public class Server
     public string Spx { get; set; } = "";
     public bool Fragment { get; set; }
     /// pin the certificate the server really presents when the normal check fails (fake SNI, expired, unknown issuer). On by default
-    public bool AutoPin { get; set; } = false;
+    public bool AutoPin { get; set; } = true;
     /// old setting, no longer used (new Xray removed allowInsecure): never read from or written to the file
     [JsonIgnore] public bool AllowInsecure { get; set; }
     public string Sub { get; set; } = "";
@@ -59,7 +59,16 @@ public static class Store
     {
         get
         {
-            var d = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatV2");
+            var d = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AENET");
+            var old = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatV2");
+            // first run after the rename: bring the saved servers over, keep the old folder as a backup
+            if (!Directory.Exists(d) && Directory.Exists(old))
+            {
+                var tmp = d + ".migrating";
+                Directory.CreateDirectory(tmp);
+                foreach (var f in Directory.GetFiles(old)) File.Copy(f, System.IO.Path.Combine(tmp, System.IO.Path.GetFileName(f)), true);
+                Directory.Move(tmp, d);
+            }
             Directory.CreateDirectory(d);
             return d;
         }
@@ -72,7 +81,21 @@ public static class Store
     static List<Server> ReadFile(string path) =>
         JsonSerializer.Deserialize<List<Server>>(File.ReadAllText(path), Opt) ?? new();
 
+    /// servers saved before automatic pinning became the default get it once; later choices are kept
     public static List<Server> Load()
+    {
+        var list = LoadRaw();
+        var mark = System.IO.Path.Combine(Dir, "autopin-default.done");
+        if (!File.Exists(mark))
+        {
+            foreach (var s in list) s.AutoPin = true;
+            if (list.Count > 0) Save(list);
+            try { File.WriteAllText(mark, "1"); } catch { }
+        }
+        return list;
+    }
+
+    static List<Server> LoadRaw()
     {
         try { return ReadFile(File_); }
         catch

@@ -13,6 +13,6 @@ dependencyResolutionManagement {
         flatDir { dirs 'v2ray/libs' }
     }
 }
-rootProject.name = "BatV2"
+rootProject.name = "AENET"
 include ':app'
 include ':v2ray'

@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     private val servers = mutableListOf<Server>()
     /** what the list shows right now (all servers, or favorites only) */
     private val visible = mutableListOf<Server>()
-    private val pool = Executors.newFixedThreadPool(4)
+    private val pool = Executors.newFixedThreadPool(8)
     private lateinit var adapter: ServerAdapter
     private lateinit var rv: RecyclerView
     /** ids with a ping in flight; the list re-sorts once, when the last one lands */
@@ -1076,8 +1076,6 @@ class MainActivity : AppCompatActivity() {
         var c = settingsSection(root, "Connection")
         settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
             { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
-        settingsSwitch(c, "Switch server automatically", "Move to the best other server when restarting does not help",
-            { Prefs.autoFailover }) { Prefs.autoFailover = it }
         settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",
             { Prefs.detailedLog }) { Prefs.detailedLog = it }
 
