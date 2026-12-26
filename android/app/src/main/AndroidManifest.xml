@@ -55,6 +55,16 @@
                 android:value="vpn connection monitor" />
         </service>
 
+        <!-- start after reboot runs here instead of inside the boot broadcast, which has ~10 seconds -->
+        <service
+            android:name=".BootService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="reconnect after reboot" />
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
