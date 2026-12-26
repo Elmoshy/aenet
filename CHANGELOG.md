@@ -5,7 +5,7 @@ All notable changes are listed here. Format based on Keep a Changelog.
 ### Changed
 - Android and Windows: redesigned interface with a central connection panel, visible Servers / Subscriptions / Diagnose / Settings navigation, clearer server cards, and a compact Add button beside the filters.
 - Windows: narrow windows now match the Android layout; wide windows keep the sidebar layout.
-- Ping results are green, servers auto-sort by lowest ping, and failover prefers the lowest-ping server whose name advertises more than 30 Mbps.
+- Ping results are green and servers auto-sort by lowest ping.
 - Subscription auto-update interval is configurable (Off, 1, 3, 4, 5, 6, 12 or 24 hours).
 - Android draws country flags in-app instead of relying on flag emoji support.
 
@@ -14,6 +14,11 @@ All notable changes are listed here. Format based on Keep a Changelog.
 - Windows: the New server / Edit server dialog, the Core log and the Share link box scroll without a scrollbar, the same as the server list, with the same fade at the bottom edge to show there is more below.
 
 ## [Unreleased]
+### Changed
+- User-visible text uses the ÆNET spelling everywhere, the installer included, while file names, paths, registry keys and the exe stay ASCII. The installer is saved as UTF-8 with a BOM, which is what fixes the "Ã†NET" that appeared in Add/Remove Programs.
+- Windows sorts the server list the same way Android does: measured pings ascending, a favorite only breaking ties.
+### Removed
+- Automatic server switching (failover). The guard retries and keeps the connection alive on the selected server only, on both platforms; the README and the 2.0.0 notes no longer describe a feature the app does not have.
 ### Added
 - Windows: wide windows (1000 px and up) switch to a two column layout with a connection strip across the top. Below that the window looks as it did.
 - Windows: the server list has no scrollbar any more. A fade at the bottom edge shows when there is more below.

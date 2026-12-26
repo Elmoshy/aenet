@@ -58,7 +58,7 @@
 - **Country flags:** Android draws country flags inside the app instead of relying on the device emoji font
 - **Server editor:** create a server manually or edit its connection parameters
 - **Connection diagnostics:** inspect server reachability and connection errors instead of relying on a generic failure message
-- **Connection recovery:** monitor the active tunnel, retry when it stops responding, and optionally fail over to the lowest-ping server whose name advertises a speed greater than 30 Mbps
+- **Connection recovery:** monitor the active tunnel, retry the selected server when it stops responding, and keep retrying while the phone has a network
 - **Certificate tools:** pin a server certificate and configure certificate-related options per server
 - **TLS fragmentation:** split the TLS ClientHello into smaller pieces using Xray fragmentation support
 - **Unified minimal interface:** dark, AMOLED-oriented presentation with a compact **+** add button, a green connected state, and no advertisements, analytics, or user accounts
@@ -211,12 +211,12 @@ Depending on the platform and enabled settings, the guard can:
 1. Observe connection state changes
 2. Check tunnel health and traffic response
 3. Attempt to restart a connection that has stopped responding
-4. When automatic failover is enabled and the connected server fails, switch to the lowest-ping measured server whose name advertises a speed greater than 30 Mbps (for example, `41Mbps`)
+4. Keep retrying the same server: ÆNET does not switch to another server on its own, so the server you picked is the server that connects
 5. Keep retrying according to the Android keep-alive setting
 
 A displayed **Connected** state means the engine reports an active connection. If the health monitor reports no response, the interface can distinguish that condition from a healthy tunnel.
 
-Recovery behavior is configurable. Automatic reconnect, automatic server switching, and persistent keep-alive behavior can be enabled or disabled in Android settings. Recovery depends on Android background execution rules, network availability, server availability, and the permissions already granted to the app. The **U·A** badge shown in the interface means **Unverified Allowed**: the certificate is unverified, but the connection is still allowed.
+Recovery behavior is configurable. Automatic reconnect and persistent keep-alive behavior can be enabled or disabled in Android settings. Recovery depends on Android background execution rules, network availability, server availability, and the permissions already granted to the app. The **U·A** badge shown in the interface means **Unverified Allowed**: the certificate is unverified, but the connection is still allowed.
 
 ## Android features
 
@@ -233,10 +233,9 @@ Choose applications that should bypass the ÆNET VPN. Android's installed-app vi
 The Android settings screen includes:
 
 - **Restart automatically:** retry the tunnel when it stops working
-- **Switch server automatically:** try another server when recovery by restarting is unsuccessful
 - **Pin certificates automatically:** allow the app to pin the certificate presented by a server when the normal certificate check fails
 - **Detailed core log:** enable more verbose engine logging; this can use additional battery
-- **Never give up:** keep retrying and switching servers instead of stopping after a limited number of failures
+- **Never give up:** keep retrying the selected server instead of stopping after a limited number of failures
 - **Start after reboot:** attempt to reconnect to the last server after the device restarts; an initial connection and VPN permission grant are required
 - **Battery optimization:** open Android's battery-optimization settings
 - **Block connections without VPN:** open Android VPN settings, where Always-on VPN and the system-level block-without-VPN option can be configured
