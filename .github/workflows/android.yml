@@ -6,6 +6,11 @@ on:
   pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      abis:
+        description: 'Native ABIs to package (arm64-v8a, or arm64-v8a,armeabi-v7a for a universal APK)'
+        type: string
+        default: arm64-v8a
   workflow_call:
     inputs:
       version:
@@ -14,6 +19,9 @@ on:
       require_signing:
         type: boolean
         default: false
+      abis:
+        type: string
+        default: arm64-v8a
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -84,6 +92,7 @@ jobs:
       - name: Build
         env:
           VER: ${{ inputs.version }}
+          ABIS: ${{ inputs.abis || 'arm64-v8a' }}
         run: |
           set -e
 
@@ -109,18 +118,20 @@ jobs:
 
           gradle :app:assembleRelease --no-daemon \
             -PversionName="$V" \
-            -PversionCode="$VC"
+            -PversionCode="$VC" \
+            -Pabis="${ABIS:-arm64-v8a}"
 
       - name: Verify the launcher label
         run: |
           APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$APK" ] || [ -z "$AAPT" ]; then echo "::error::the apk or aapt2 is missing"; exit 1; fi
-          "$AAPT" dump badging "$APK" | grep -E "^package:|^application-label" || true
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^application-label|^native-code" || true
           LABEL="$("$AAPT" dump badging "$APK" | sed -n "s/^application-label:'\(.*\)'$/\1/p" | head -n 1)"
           if [ "$LABEL" != "ÆNET" ]; then echo "::error::the launcher label is '$LABEL', expected ÆNET"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AENET-android
+          # the release path keeps the plain name; a universal build gets its own
+          name: ${{ (inputs.abis || 'arm64-v8a') == 'arm64-v8a' && 'AENET-android' || 'AENET-android-universal' }}
           path: android/app/build/outputs/apk/release/*.apk
