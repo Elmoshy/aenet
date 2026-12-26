@@ -2,6 +2,7 @@ package com.bat.v2
 
 import android.content.Context
 import com.bat.v2.core.Json
+import com.bat.v2.core.OutboundBuilder
 import com.bat.v2.core.Server
 import com.bat.v2.core.Subscription
 
@@ -11,9 +12,19 @@ class Store(ctx: Context) {
 
     @Synchronized fun load(): MutableList<Server> {
         val txt = sp.getString("servers", null) ?: return mutableListOf()
-        return try {
+        val list = try {
             (Json.parse(txt) as List<*>).mapNotNull { (it as? Map<*, *>)?.let(Server::fromMap) }.toMutableList()
         } catch (e: Exception) { mutableListOf() }
+        // an older build saved a hex hash of the leaf certificate; the core only knows the base64 chain
+        // hash, so that value is no pin. Drop it once here instead of carrying it forever.
+        var cleaned = false
+        val fixed = list.map { s ->
+            if (s.pin.isNotBlank() && OutboundBuilder.normalizePin(s.pin).isEmpty()) {
+                cleaned = true; s.copy(pin = "")
+            } else s
+        }.toMutableList()
+        if (cleaned) save(fixed)
+        return fixed
     }
 
     @Synchronized fun save(list: List<Server>) {

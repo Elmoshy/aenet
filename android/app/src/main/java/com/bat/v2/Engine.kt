@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.bat.v2.core.CertFetcher
+import com.bat.v2.core.CertPolicy
 import com.bat.v2.core.ConfigFactory
 import com.bat.v2.core.Json
 import com.bat.v2.core.Server
@@ -186,8 +187,9 @@ object Engine {
         var pinned = false
         val autoPin = (s.autoPin || Prefs.autoPin) && s.security == "tls"
         // Look at the certificate before the first test: the core refuses a fake SNI or an expired
-        // certificate with a vague "closed pipe" and wastes several slow attempts.
-        if (autoPin && s.pin.isBlank()) {
+        // certificate with a vague "closed pipe" and wastes several slow attempts. A pin left by an
+        // older build is unusable, so it counts as no pin and is taken again.
+        if (CertPolicy.shouldPin(s, Prefs.autoPin)) {
             val r = pinIfBad(s, false)
             s = r.first; pinned = pinned || r.second
         }
@@ -233,7 +235,7 @@ object Engine {
     fun probeDelay(s0: Server): Long {
         if (!reachable(s0)) throw IllegalStateException("the server port is unreachable")
         var s = s0
-        if ((s.autoPin || Prefs.autoPin) && s.security == "tls" && s.pin.isBlank()) {
+        if (CertPolicy.shouldPin(s, Prefs.autoPin)) {
             val key = "${s.address}:${s.port}:${s.sni}"
             val cached = pingPins[key]
             if (cached != null) s = s.copy(pin = cached)
@@ -250,7 +252,7 @@ object Engine {
         } catch (e: Exception) {
             // the certificate may have been renewed since the pin was taken: pin again and retry once
             val msg = e.message ?: e.toString()
-            if (!certProblem(msg) || !(s.autoPin || Prefs.autoPin) || s.security != "tls") throw e
+            if (!certProblem(msg) || !((s.autoPin || Prefs.autoPin) && s.security == "tls")) throw e
             val r = pinIfBad(s, true)
             if (!r.second) throw e
             s = r.first
