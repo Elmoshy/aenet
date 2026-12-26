@@ -1,0 +1,48 @@
+name: Build
+
+# Every push to main builds the whole product: the three Android APKs (one per architecture, plus the
+# universal one that installs anywhere) and the Windows installer. The release workflow reuses the same
+# two workflows with the tag as the version, so a push build and a release build cannot drift apart.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'windows/**'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/windows.yml'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'windows/**'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/windows.yml'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  android-universal:
+    uses: ./.github/workflows/android.yml
+    with:
+      abis: 'arm64-v8a,armeabi-v7a'
+      label: 'universal'
+    secrets: inherit
+
+  android-arm64:
+    uses: ./.github/workflows/android.yml
+    with:
+      abis: 'arm64-v8a'
+      label: 'arm64-v8a'
+    secrets: inherit
+
+  android-armv7:
+    uses: ./.github/workflows/android.yml
+    with:
+      abis: 'armeabi-v7a'
+      label: 'armeabi-v7a'
+    secrets: inherit
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+    secrets: inherit

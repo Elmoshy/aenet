@@ -1,16 +1,16 @@
 name: Android
 on:
-  push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
-  pull_request:
-    paths: ['android/**', '.github/workflows/android.yml']
+  # pushes are handled by build.yml, which calls this workflow once per architecture
   workflow_dispatch:
     inputs:
       abis:
         description: 'Native ABIs to package (arm64-v8a, or arm64-v8a,armeabi-v7a for a universal APK)'
         type: string
         default: arm64-v8a
+      label:
+        description: 'Artifact name suffix (universal, arm64-v8a, armeabi-v7a)'
+        type: string
+        default: ''
   workflow_call:
     inputs:
       version:

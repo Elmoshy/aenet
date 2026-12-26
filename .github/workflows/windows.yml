@@ -1,10 +1,6 @@
 name: Windows
 on:
-  push:
-    branches: [main]
-    paths: ['windows/**', '.github/workflows/windows.yml']
-  pull_request:
-    paths: ['windows/**', '.github/workflows/windows.yml']
+  # pushes are handled by build.yml, which builds Windows next to the three Android APKs
   workflow_dispatch:
   workflow_call:
     inputs:
