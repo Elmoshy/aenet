@@ -56,9 +56,8 @@ object CertFetcher {
             val chain = session.peerCertificates.map { it as X509Certificate }.toTypedArray()
             val leaf = chain[0]
             val sha = MessageDigest.getInstance("SHA-256").digest(leaf.encoded).joinToString("") { "%02x".format(it) }
-            val chainDigest = MessageDigest.getInstance("SHA-256")
-            chain.forEach { chainDigest.update(it.encoded) }
-            val chainB64 = android.util.Base64.encodeToString(chainDigest.digest(), android.util.Base64.NO_WRAP)
+            val chainB64 = android.util.Base64.encodeToString(
+                ChainHash.of(chain.map { it.encoded }), android.util.Base64.NO_WRAP)
             return Info(
                 sha, leaf.subjectX500Principal.name, leaf.issuerX500Principal.name, leaf.notAfter.toString(),
                 session.protocol, session.cipherSuite, systemTrusts(chain), nameMatches(leaf, name),
