@@ -1,5 +1,7 @@
-; Inno Setup script. Built by the GitHub Action. Output: installer\Output\AENET-Setup.exe
-#define AppName "AENET"
+﻿; Inno Setup script. Built by the GitHub Action. Output: installer\Output\AENET-Setup.exe
+; Saved as UTF-8 with a BOM: Inno reads a file without one as ANSI, which is what turned the Æ
+; in Add/Remove Programs into "Ã†NET". File names, the install folder and the exe stay ASCII.
+#define AppName "ÆNET"
 #ifndef AppVersion
   #define AppVersion "2.0.0"
 #endif
@@ -8,8 +10,9 @@
 AppId={{B7A1D1E2-4C7A-4F1B-9A55-3E0A6C1F8B21}
 AppName={#AppName}
 AppVersion={#AppVersion}
-DefaultDirName={autopf}\{#AppName}
-DefaultGroupName={#AppName}
+; the install folder stays AENET: changing it would install a second copy beside the old one
+DefaultDirName={autopf}\AENET
+DefaultGroupName=AENET
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\AENET.exe
 UninstallDisplayName={#AppName}
@@ -38,8 +41,8 @@ Type: files; Name: "{autodesktop}\BatV2.lnk"
 Source: "..\dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\AENET.exe"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
+Name: "{autoprograms}\AENET"; Filename: "{app}\AENET.exe"
+Name: "{autodesktop}\AENET"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\AENET.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
@@ -55,7 +58,7 @@ var
 begin
   Result := True;
   if not RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) or (Release < 528040) then
-    Result := MsgBox('AENET needs .NET Framework 4.8. Windows 11 and recent Windows 10 already have it.' + #13#10 +
+    Result := MsgBox('ÆNET needs .NET Framework 4.8. Windows 11 and recent Windows 10 already have it.' + #13#10 +
       'If the app does not start, update Windows or install it from Microsoft.' + #13#10#13#10 +
       'Continue anyway?', mbConfirmation, MB_YESNO) = IDYES;
 end;
