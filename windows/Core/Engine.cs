@@ -17,9 +17,31 @@ public static class SystemProxy
     static extern bool InternetSetOption(IntPtr h, int opt, IntPtr buf, int len);
 
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    const string BackupKey = @"Software\ÆNET\ProxyBackup";
+    // ASCII on purpose: the Æ spelling belongs to what people read, never to a key
+    const string BackupKey = @"Software\AENET\ProxyBackup";
+    // builds before the rename wrote the same backup under these keys; they are still read and then cleared
+    static readonly string[] OldBackupKeys = { @"Software\ÆNET\ProxyBackup", @"Software\BatV2\ProxyBackup" };
     const string ProxyAddress = "127.0.0.1:10809";
     static readonly string[] Values = { "ProxyServer", "ProxyEnable" };
+
+    /// <summary>the proxy backup, whichever spelling wrote it (newest first)</summary>
+    static RegistryKey OpenBackup(bool writable)
+    {
+        var k = Registry.CurrentUser.OpenSubKey(BackupKey, writable);
+        if (k != null) return k;
+        foreach (var old in OldBackupKeys)
+        {
+            var o = Registry.CurrentUser.OpenSubKey(old, writable);
+            if (o != null) return o;
+        }
+        return null;
+    }
+
+    static void DeleteBackups()
+    {
+        Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+        foreach (var old in OldBackupKeys) Registry.CurrentUser.DeleteSubKeyTree(old, false);
+    }
 
     static void Notify()
     {
@@ -30,13 +52,13 @@ public static class SystemProxy
     static void SaveOriginal()
     {
         using var current = Registry.CurrentUser.OpenSubKey(Key, false);
-        using (var existing = Registry.CurrentUser.OpenSubKey(BackupKey, false))
+        using (var existing = OpenBackup(false))
         {
             if (string.Equals(current?.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)
                 && existing?.GetValue("Saved", 0) is int saved && saved == 1) return;
         }
         // Clear any backup left behind after the user changed proxy settings outside the app.
-        Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+        DeleteBackups();
         using var backup = Registry.CurrentUser.CreateSubKey(BackupKey, true);
         if (backup == null) return;
         foreach (var name in Values)
@@ -56,13 +78,13 @@ public static class SystemProxy
     static void RestoreOriginal()
     {
         using var current = Registry.CurrentUser.OpenSubKey(Key, true);
-        using var backup = Registry.CurrentUser.OpenSubKey(BackupKey, false);
+        using var backup = OpenBackup(false);
         if (current == null || backup == null || backup.GetValue("Saved", 0) is not int saved || saved != 1) return;
         // Only restore if our proxy is still configured. Avoid overwriting changes made by the user or another app.
         if (!string.Equals(current.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
         if (current.GetValue("ProxyEnable", 0) is int enabled && enabled == 0)
         {
-            Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+            DeleteBackups();
             return; // the user disabled the proxy while ÆNET was running
         }
         foreach (var name in Values)
@@ -75,7 +97,7 @@ public static class SystemProxy
             var kind = (RegistryValueKind)(backup.GetValue("Kind_" + name, (int)RegistryValueKind.String) is int k ? k : (int)RegistryValueKind.String);
             current.SetValue(name, backup.GetValue(name), kind);
         }
-        Registry.CurrentUser.DeleteSubKeyTree(BackupKey, false);
+        DeleteBackups();
         Notify();
     }
 
@@ -101,7 +123,7 @@ public static class SystemProxy
         try
         {
             using var current = Registry.CurrentUser.OpenSubKey(Key, true);
-            using var backup = Registry.CurrentUser.OpenSubKey(BackupKey, false);
+            using var backup = OpenBackup(false);
             if (!string.Equals(current?.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
             if (backup?.GetValue("Saved", 0) is int saved && saved == 1) RestoreOriginal();
             else
@@ -187,6 +209,9 @@ public static class Engine
     static readonly System.Text.StringBuilder Out = new System.Text.StringBuilder();
     static readonly object OutLock = new object();
 
+    /// <summary>pids of the delay-test copies running right now: KillStrays must not take them for strays</summary>
+    static readonly HashSet<int> testPids = new HashSet<int>();
+
     /// an old xray left from a test (or a crash) keeps the ports busy and makes the new one exit silently
     public static void KillStrays()
     {
@@ -196,6 +221,8 @@ public static class Engine
         {
             try
             {
+                // a delay test is the same exe: killing it would fail every measurement in flight
+                lock (testPids) if (testPids.Contains(p.Id)) continue;
                 if (string.Equals(p.MainModule.FileName, mine, StringComparison.OrdinalIgnoreCase))
                 {
                     p.Kill();
@@ -282,7 +309,9 @@ public static class Engine
         return false;
     }
 
-    static readonly SemaphoreSlim Slots = new SemaphoreSlim(6);
+    // one xray copy per slot, and never more than three: six copies on a 4 GB machine means swap and a
+    // window that stops answering while a ping-all runs
+    static readonly SemaphoreSlim Slots = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount / 2, 1, 3));
 
     static int FreePort()
     {
@@ -299,6 +328,9 @@ public static class Engine
     {
         string exe;
         try { exe = ExePath(); } catch { return -2; }
+        // cheap pass first: a server that does not answer on its own port cannot give a real delay, and
+        // this keeps a ping-all on twenty servers from starting an xray copy for every dead one
+        if (await TcpPingAsync(src.Address, src.Port) < 0) return -1;
         await Slots.WaitAsync();
         Process p = null;
         var cfg = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aenet-" + Guid.NewGuid().ToString("N") + ".json");
@@ -318,6 +350,7 @@ public static class Engine
                 WorkingDirectory = System.IO.Path.GetDirectoryName(exe)
             });
             ChildJob.Assign(p);
+            lock (testPids) testPids.Add(p.Id);
             var up = false;
             for (int i = 0; i < 40 && !p.HasExited; i++)
             {
@@ -351,7 +384,7 @@ public static class Engine
         catch { return -1; }
         finally
         {
-            try { if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(1500); } } catch { }
+            try { if (p != null) { lock (testPids) testPids.Remove(p.Id); if (!p.HasExited) { p.Kill(); p.WaitForExit(1500); } } } catch { }
             try { File.Delete(cfg); } catch { }
             Slots.Release();
         }
