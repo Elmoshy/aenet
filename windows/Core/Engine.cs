@@ -310,8 +310,8 @@ public static class Engine
     }
 
     // one xray copy per slot, and never more than three: six copies on a 4 GB machine means swap and a
-    // window that stops answering while a ping-all runs
-    static readonly SemaphoreSlim Slots = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount / 2, 1, 3));
+    // window that stops answering while a ping-all runs (net48 has no Math.Clamp)
+    static readonly SemaphoreSlim Slots = new SemaphoreSlim(Math.Min(3, Math.Max(1, Environment.ProcessorCount / 2)));
 
     static int FreePort()
     {
