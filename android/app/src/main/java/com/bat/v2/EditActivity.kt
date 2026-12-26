@@ -27,6 +27,7 @@ class EditActivity : AppCompatActivity() {
     private val spinners = LinkedHashMap<String, Spinner>()
     private lateinit var swAuto: Switch
     private lateinit var swFrag: Switch
+    private lateinit var swInsecure: Switch
     private val pool = Executors.newSingleThreadExecutor()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -69,6 +70,12 @@ class EditActivity : AppCompatActivity() {
             isAllCaps = false
             setOnClickListener { fetchCert() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
+        swInsecure = Switch(this).apply {
+            text = "Allow insecure: skip the certificate check (the link asked for it)"
+            isChecked = base.insecure
+            setTextColor(getColor(R.color.white))
+        }
+        root.addView(swInsecure)
         text(root, "vcn", "Verify certificate by name (vcn)", base.vcn)
         swAuto = Switch(this).apply {
             text = "If the certificate check fails, pin the server certificate automatically"
@@ -155,7 +162,8 @@ class EditActivity : AppCompatActivity() {
         network = sv("network"), headerType = sv("headerType"),
         host = t("host"), path = t("path"), mode = t("mode"),
         security = sv("security"), sni = t("sni"), fp = sv("fp"), alpn = t("alpn"),
-        pin = t("pin"), vcn = t("vcn"), autoPin = swAuto.isChecked, fragment = swFrag.isChecked,
+        pin = t("pin"), vcn = t("vcn"), autoPin = swAuto.isChecked, insecure = swInsecure.isChecked,
+        fragment = swFrag.isChecked,
         pbk = t("pbk"), sid = t("sid"), spx = t("spx")
     )
 
@@ -173,7 +181,8 @@ class EditActivity : AppCompatActivity() {
         Toast.makeText(this, "Reading certificate...", Toast.LENGTH_SHORT).show()
         pool.execute {
             try {
-                val h = CertFetcher.sha256(s.address, s.port, s.sni)
+                // the pin the core understands is the hash of the whole chain, base64
+                val h = CertFetcher.chainHash(s.address, s.port, s.sni)
                 runOnUiThread { texts["pin"]!!.setText(h) }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Failed: " + (e.message ?: e.toString()), Toast.LENGTH_LONG).show() }

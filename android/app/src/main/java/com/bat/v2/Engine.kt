@@ -30,7 +30,6 @@ object Engine {
         "https://cp.cloudflare.com/generate_204",
         "https://www.gstatic.com/generate_204"
     )
-    @Volatile private var legacyCore: Boolean? = null
     lateinit var app: Context
         private set
 
@@ -85,19 +84,6 @@ object Engine {
     /** the library's own full config (inbounds, dns, routing) so we always match its version */
     private fun template(): String? = try { Utilities.normalizeV2rayFullConfig(DUMMY) } catch (e: Throwable) { null }
 
-    /**
-     * Old cores accept allowInsecure, new cores reject it and understand pinnedPeerCertSha256.
-     * Ask the core itself instead of guessing from a version string.
-     */
-    private fun isLegacyCore(): Boolean {
-        legacyCore?.let { return it }
-        val probe = Server(protocol = "trojan", address = "example.com", port = 443, secret = "x",
-            security = "tls", sni = "example.com", pin = "0".repeat(64))
-        val accepted = try { Libv2ray.testConfig(ConfigFactory.full(probe, template(), true)); true } catch (e: Throwable) { false }
-        legacyCore = accepted
-        return accepted
-    }
-
     /** IPv4 of the server so the core never needs DNS to reach it (null when it is already an IP or lookup fails). */
     private fun resolveIp(host: String): String? {
         if (host.contains(':') || host.all { it.isDigit() || it == '.' }) return null
@@ -106,7 +92,7 @@ object Engine {
 
     /** Full JSON for this server, validated by the core. Throws with the core's own message. Call off the main thread. */
     fun buildConfig(s: Server): String {
-        val cfg = ConfigFactory.full(s, template(), isLegacyCore(), resolveIp(s.address),
+        val cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
         Libv2ray.testConfig(cfg)
         return cfg
@@ -176,10 +162,13 @@ object Engine {
     private fun pinIfBad(s: Server, force: Boolean): Pair<Server, Boolean> {
         return try {
             val info = CertFetcher.inspect(resolveIp(s.address) ?: s.address, s.port, s.sni.ifBlank { s.address })
-            if ((force || info.bad) && info.sha256 != s.pin) {
+            val chain = info.chain.ifBlank { info.sha256 }
+            if ((force || info.bad) && chain != s.pin) {
                 val why = if (info.expired) "expired" else if (!info.nameMatches) "does not match the SNI" else if (!info.trusted) "not trusted" else "changed"
-                AppLog.add("${s.name}: certificate $why, pinning ${info.sha256.take(12)}")
-                s.copy(pin = info.sha256) to true
+                AppLog.add("${s.name}: certificate $why, pinning ${chain.take(12)}")
+                // the pin replaces the chain check, so the connection also has to skip it: Xray runs the
+                // normal verification first and would refuse the server before the pin is looked at
+                s.copy(pin = chain, insecure = true) to true
             } else s to false
         } catch (e: Exception) {
             AppLog.add("${s.name}: cannot read the server certificate: " + (e.message ?: e.toString()))
@@ -195,7 +184,7 @@ object Engine {
     fun prepare(s0: Server): Prepared {
         var s = s0
         var pinned = false
-        val autoPin = (s.autoPin || Prefs.autoPin) && s.security == "tls" && s.vcn.isBlank()
+        val autoPin = (s.autoPin || Prefs.autoPin) && s.security == "tls"
         // Look at the certificate before the first test: the core refuses a fake SNI or an expired
         // certificate with a vague "closed pipe" and wastes several slow attempts.
         if (autoPin && s.pin.isBlank()) {
@@ -244,7 +233,7 @@ object Engine {
     fun probeDelay(s0: Server): Long {
         if (!reachable(s0)) throw IllegalStateException("the server port is unreachable")
         var s = s0
-        if ((s.autoPin || Prefs.autoPin) && s.security == "tls" && s.vcn.isBlank() && s.pin.isBlank()) {
+        if ((s.autoPin || Prefs.autoPin) && s.security == "tls" && s.pin.isBlank()) {
             val key = "${s.address}:${s.port}:${s.sni}"
             val cached = pingPins[key]
             if (cached != null) s = s.copy(pin = cached)
@@ -253,8 +242,21 @@ object Engine {
                 if (r.second) { s = r.first; pingPins[key] = s.pin }
             }
         }
-        val d = measure(ConfigFactory.full(s, template(), isLegacyCore(), resolveIp(s.address),
-            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers()), PING_TIMEOUT_MS, 1)
+        fun cfg(server: Server) = ConfigFactory.full(server, template(), resolveIp(server.address),
+            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
+
+        val d = try {
+            measure(cfg(s), PING_TIMEOUT_MS, 1)
+        } catch (e: Exception) {
+            // the certificate may have been renewed since the pin was taken: pin again and retry once
+            val msg = e.message ?: e.toString()
+            if (!certProblem(msg) || !(s.autoPin || Prefs.autoPin) || s.security != "tls") throw e
+            val r = pinIfBad(s, true)
+            if (!r.second) throw e
+            s = r.first
+            pingPins["${s.address}:${s.port}:${s.sni}"] = s.pin
+            measure(cfg(s), PING_TIMEOUT_MS, 1)
+        }
         AppLog.add("${s.name}: $d ms")
         return d
     }

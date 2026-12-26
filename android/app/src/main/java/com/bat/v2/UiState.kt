@@ -36,6 +36,10 @@ object CertUi {
             State("Pinned cert", "Certificate pinned", "Pinned",
                 "Certificate pinned",
                 R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        s.insecure ->
+            State("No cert check", "Certificate check skipped: the link asks for it", "No cert",
+                "Certificate check skipped: this server was added with allowInsecure",
+                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
         s.vcn.isNotBlank() ->
             State("Verified by name", "Certificate verified by name", "Verified",
                 "Certificate verified by name",
