@@ -1,0 +1,9 @@
+root = true
+
+[*]
+charset = utf-8
+
+# The Æ in user-visible text only survives when the file is UTF-8 with a BOM: Inno Setup reads a
+# file without one as ANSI, which is how "Ã†NET" reached Add/Remove Programs.
+[*.{cs,xaml,iss}]
+charset = utf-8-bom
