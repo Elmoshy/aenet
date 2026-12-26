@@ -1,4 +1,4 @@
-<Window x:Class="BatV2.MainWindow"
+﻿<Window x:Class="BatV2.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ÆNET — Servers" Width="1080" Height="760" MinWidth="360" MinHeight="500"
