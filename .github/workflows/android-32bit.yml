@@ -13,3 +13,5 @@ jobs:
     with:
       abis: arm64-v8a,armeabi-v7a
     secrets: inherit
+
+# Re-run: the first attempt packaged arm64 only (abiFilters was called once per ABI).
