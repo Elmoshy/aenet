@@ -13,25 +13,31 @@ fun main() {
     check("explicit pin disables auto pin", !LinkParser.parseOne("trojan://p@h.com:443?security=tls&pcs=ab#x").autoPin)
     check("plain link has no auto pin", !LinkParser.parseOne("vless://u@h.com:443?security=none#x").autoPin)
 
-    val pinned = t.copy(pin = "AA:BB:cc:" + "00".repeat(29))
-    val newCfg = Json.parse(ConfigFactory.full(pinned, null, false)) as Map<String, Any?>
+    val chain = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="   // 32 bytes as base64
+    val pinned = t.copy(pin = chain)
+    val newCfg = Json.parse(ConfigFactory.full(pinned, null)) as Map<String, Any?>
     val out0 = ((newCfg["outbounds"] as List<Any?>)[0]) as Map<String, Any?>
     val tls = ((out0["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
-    check("new core: serverName kept", tls["serverName"] == "www.speedtest.net")
-    check("new core: pin normalised", tls["pinnedPeerCertSha256"] == "aabbcc" + "00".repeat(29))
-    check("new core: no allowInsecure", !tls.containsKey("allowInsecure"))
+    check("serverName kept", tls["serverName"] == "www.speedtest.net")
+    check("pin sent as the chain hash", tls["pinnedPeerCertificateChainSha256"] == listOf(chain))
+    check("a pin also skips the chain check", tls["allowInsecure"] == true)
     check("outbound is tagged proxy and first", out0["tag"] == "proxy")
     check("template inbounds kept", (newCfg["inbounds"] as List<*>).size == 2)
 
-    val legacy = Json.parse(ConfigFactory.full(pinned, null, true)) as Map<String, Any?>
-    val ltls = ((((legacy["outbounds"] as List<Any?>)[0] as Map<String, Any?>)["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
-    check("legacy core: allowInsecure", ltls["allowInsecure"] == true && !ltls.containsKey("pinnedPeerCertSha256"))
+    val insecure = t.copy(insecure = true, pin = "")
+    val inCfg = Json.parse(ConfigFactory.full(insecure, null)) as Map<String, Any?>
+    val inTls = ((((inCfg["outbounds"] as List<Any?>)[0] as Map<String, Any?>)["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
+    check("allowInsecure from the link", inTls["allowInsecure"] == true && !inTls.containsKey("pinnedPeerCertificateChainSha256"))
 
-    val noPinLegacy = Json.parse(ConfigFactory.full(t, null, true)) as Map<String, Any?>
-    val nptls = ((((noPinLegacy["outbounds"] as List<Any?>)[0] as Map<String, Any?>)["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
-    check("legacy core: no allowInsecure without a stored pin", !nptls.containsKey("allowInsecure"))
+    val plain = Json.parse(ConfigFactory.full(t, null)) as Map<String, Any?>
+    val pTls = ((((plain["outbounds"] as List<Any?>)[0] as Map<String, Any?>)["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
+    check("no pin, no insecure: the check stays on", !pTls.containsKey("allowInsecure"))
 
-    val viaIp = Json.parse(ConfigFactory.full(t.copy(sni = ""), null, false, "57.129.113.16")) as Map<String, Any?>
+    val hexPin = Json.parse(ConfigFactory.full(t.copy(pin = "b0a45b107208f91f9a2f1c950e64b8a7f762276f65b46c54c73c8867cb75ab3b"), null)) as Map<String, Any?>
+    val hTls = ((((hexPin["outbounds"] as List<Any?>)[0] as Map<String, Any?>)["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
+    check("an old hex pin is dropped", !hTls.containsKey("pinnedPeerCertificateChainSha256") && !hTls.containsKey("allowInsecure"))
+
+    val viaIp = Json.parse(ConfigFactory.full(t.copy(sni = ""), null, "57.129.113.16")) as Map<String, Any?>
     val ipOut = (viaIp["outbounds"] as List<Any?>)[0] as Map<String, Any?>
     val ipServer = (((ipOut["settings"] as Map<String, Any?>)["servers"]) as List<Map<String, Any?>>)[0]
     val ipTls = ((ipOut["streamSettings"] as Map<String, Any?>)["tlsSettings"]) as Map<String, Any?>
@@ -39,7 +45,7 @@ fun main() {
     check("ip override: SNI falls back to the domain", ipTls["serverName"] == "server.example.com")
 
     val tpl = """{"inbounds":[{"protocol":"socks","port":1}],"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}]}"""
-    val merged = Json.parse(ConfigFactory.full(t, tpl, false)) as Map<String, Any?>
+    val merged = Json.parse(ConfigFactory.full(t, tpl)) as Map<String, Any?>
     val obs = merged["outbounds"] as List<Map<String, Any?>>
     check("template merge", obs.size == 2 && obs[0]["protocol"] == "trojan" && obs[1]["tag"] == "direct")
 
@@ -64,7 +70,7 @@ fun main() {
     check("ss legacy", s2.method == "aes-128-gcm" && s2.secret == "pw2" && s2.address == "9.9.9.9" && s2.port == 1234)
 
     val ai = LinkParser.parseOne("trojan://p@h.com:443?security=tls&allowInsecure=1#x")
-    check("allowInsecure link does not auto-pin", !ai.autoPin)
+    check("allowInsecure link sets insecure", ai.insecure && !ai.autoPin)
 
     val many = LinkParser.parseAll("trojan://p@a.com:1#a\nhttp://nope\nvless://u@b.com:2#b\nvless://broken")
     check("parseAll counts", many.servers.size == 2 && many.failed.size == 2)
@@ -75,16 +81,16 @@ fun main() {
     check("json escape round trip", (Json.parse(Json.write(mapOf("k" to "é\u0001\""))) as Map<*, *>)["k"] == "é\u0001\"")
 
     for (sv in listOf(t, v, vw, vm, s1, s2)) {
-        check("builds ${sv.protocol}/${sv.network}", Json.parse(ConfigFactory.full(sv, null, false)) is Map<*, *>)
+        check("builds ${sv.protocol}/${sv.network}", Json.parse(ConfigFactory.full(sv, null)) is Map<*, *>)
     }
 
     // ---- fragment + log file
-    val fr = Json.parse(ConfigFactory.full(t.copy(fragment = true), null, false, null, "/data/x.log", "info")) as Map<String, Any?>
+    val fr = Json.parse(ConfigFactory.full(t.copy(fragment = true), null, null, "/data/x.log", "info")) as Map<String, Any?>
     val frOuts = fr["outbounds"] as List<Map<String, Any?>>
     check("fragment: proxy first then fragment outbound", frOuts[0]["tag"] == "proxy" && frOuts[1]["tag"] == "fragment" && frOuts[1]["protocol"] == "freedom")
     check("fragment: proxy dials through it", (((frOuts[0]["streamSettings"] as Map<String, Any?>)["sockopt"]) as Map<String, Any?>)["dialerProxy"] == "fragment")
     check("log file configured", ((fr["log"] as Map<String, Any?>)["error"]) == "/data/x.log" && ((fr["log"] as Map<String, Any?>)["loglevel"]) == "info")
-    val nofr = Json.parse(ConfigFactory.full(t, null, false)) as Map<String, Any?>
+    val nofr = Json.parse(ConfigFactory.full(t, null)) as Map<String, Any?>
     check("no fragment by default", (nofr["outbounds"] as List<Map<String, Any?>>).none { it["tag"] == "fragment" })
     check("fragment survives round trip", Server.fromMap(Json.parse(Json.write(t.copy(fragment = true, sub = "s1").toMap())) as Map<*, *>).let { it.fragment && it.sub == "s1" })
 
@@ -183,17 +189,17 @@ fun main() {
         vmBack.network == "ws" && vmBack.security == "tls" && vmBack.path == vm.path && vmBack.name == vm.name)
     val grpc = LinkParser.parseOne("vless://u@h.com:443?security=tls&type=grpc&serviceName=svc&mode=multi#g")
     check("share round trip grpc service name", LinkParser.parseOne(LinkBuilder.build(grpc)).path == "svc")
-    val grpcCfg = Json.parse(ConfigFactory.full(grpc.copy(host = "grpc-authority.example"), null, false)) as Map<String, Any?>
+    val grpcCfg = Json.parse(ConfigFactory.full(grpc.copy(host = "grpc-authority.example"), null)) as Map<String, Any?>
     val grpcOut = (grpcCfg["outbounds"] as List<Any?>)[0] as Map<String, Any?>
     val grpcSettings = (grpcOut["streamSettings"] as Map<String, Any?>)["grpcSettings"] as Map<String, Any?>
     check("grpc authority preserved in config", grpcSettings["authority"] == "grpc-authority.example")
 
     // ---- DNS override
-    val dnsCfg = Json.parse(ConfigFactory.full(t, null, false, null, null, "warning", listOf("8.8.8.8", "9.9.9.9"))) as Map<String, Any?>
+    val dnsCfg = Json.parse(ConfigFactory.full(t, null, null, null, "warning", listOf("8.8.8.8", "9.9.9.9"))) as Map<String, Any?>
     check("dns servers replaced", ((dnsCfg["dns"] as Map<String, Any?>)["servers"] as List<*>) == listOf("8.8.8.8", "9.9.9.9"))
     val dnsRule = (((dnsCfg["routing"] as Map<String, Any?>)["rules"]) as List<Map<String, Any?>>).first { it["port"] == "53" }
     check("dns rule follows the chosen servers", dnsRule["ip"] == listOf("8.8.8.8", "9.9.9.9") && dnsRule["outboundTag"] == "proxy")
-    val noDns = Json.parse(ConfigFactory.full(t, null, false)) as Map<String, Any?>
+    val noDns = Json.parse(ConfigFactory.full(t, null)) as Map<String, Any?>
     check("no dns override keeps the template", ((noDns["dns"] as Map<String, Any?>)["servers"] as List<*>) == listOf("1.1.1.1"))
 
     // ---- programmatic flag badge data (no flag emoji: some fonts render them as letters)
