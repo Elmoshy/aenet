@@ -1,6 +1,7 @@
 package com.bat.v2
 
 import android.content.Context
+import android.os.Build
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
@@ -30,7 +31,7 @@ object UpdateManager {
         val checksumsUrl: String
     )
 
-    fun check(tryLocalProxy: Boolean = false): Release {
+    fun check(context: Context, tryLocalProxy: Boolean = false): Release {
         val json = JSONObject(readUrl(RELEASE_API, tryLocalProxy))
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) {
             throw IllegalStateException("GitHub did not return a stable release")
@@ -40,8 +41,9 @@ object UpdateManager {
         if (version.isBlank()) throw IllegalStateException("Release version is missing")
 
         val assets = json.getJSONArray("assets")
-        var apkName: String? = null
-        var apkUrl: String? = null
+        // a release carries one APK per architecture plus a universal one, and this build updates
+        // from the APK of its own architecture only (see UpdateAssets)
+        val apks = mutableListOf<Pair<String, String>>()
         var checksumsUrl: String? = null
 
         for (i in 0 until assets.length()) {
@@ -49,12 +51,17 @@ object UpdateManager {
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
             if (name.startsWith("AENET-Android-") && name.endsWith(".apk", true)) {
-                apkName = name
-                apkUrl = url
+                apks.add(name to url)
             } else if (name == "SHA256SUMS.txt") {
                 checksumsUrl = url
             }
         }
+
+        val tag = installedTag(context)
+        val pickedName = UpdateAssets.assetName(apks.map { it.first }, tag)
+        val picked = apks.firstOrNull { it.first == pickedName }
+        val apkName = picked?.first
+        val apkUrl = picked?.second
 
         return Release(
             version = version,
@@ -63,6 +70,29 @@ object UpdateManager {
             apkUrl = apkUrl ?: throw IllegalStateException("Android APK download URL is missing"),
             checksumsUrl = checksumsUrl ?: throw IllegalStateException("SHA256SUMS.txt was not found")
         )
+    }
+
+    /**
+     * The architecture of the APK that is installed right now: the ABIs its own lib/ entries carry.
+     * A universal install carries two, an arm64-v8a install one, an armeabi-v7a install one.
+     */
+    private fun installedTag(context: Context): String {
+        val abis = linkedSetOf<String>()
+        try {
+            java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val path = entries.nextElement().name
+                    if (!path.startsWith("lib/")) continue
+                    val rest = path.removePrefix("lib/")
+                    val slash = rest.indexOf('/')
+                    if (slash > 0) abis.add(rest.substring(0, slash))
+                }
+            }
+        } catch (_: Exception) {
+            // an unreadable APK falls back to the ABIs the device reports
+        }
+        return UpdateAssets.buildTag(abis, Build.SUPPORTED_ABIS?.toList().orEmpty())
     }
 
     fun compareVersions(left: String, right: String): Int {

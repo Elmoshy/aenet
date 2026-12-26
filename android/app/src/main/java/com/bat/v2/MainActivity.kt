@@ -588,7 +588,7 @@ class MainActivity : AppCompatActivity() {
         val useVpnProxy = Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED
         pool.execute {
             try {
-                val release = UpdateManager.check(tryLocalProxy = useVpnProxy)
+                val release = UpdateManager.check(this@MainActivity, tryLocalProxy = useVpnProxy)
                 val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
                 val hasUpdate = UpdateManager.compareVersions(release.version, current) > 0
                 if (!manual) prefs.edit().putLong("last_check", now).apply()
