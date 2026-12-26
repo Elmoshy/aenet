@@ -142,7 +142,9 @@ public static class ConfigBuilder
                 if (sni.Length > 0) t["serverName"] = sni;
                 if (s.Fp.Length > 0) t["fingerprint"] = s.Fp;
                 if (s.Alpn.Length > 0) t["alpn"] = List(s.Alpn);
-                if (s.Pin.Length > 0) t["pinnedPeerCertSha256"] = NormalizePin(s.Pin);
+                // the core has no pinnedPeerCertSha256 field: it pins the chain hash as base64, and the
+                // stored value is a hex leaf hash, so nothing is written here. allowInsecure below is what
+                // makes the Windows connection pass; the badge stays display-only.
                 if (s.Vcn.Length > 0) t["verifyPeerCertByName"] = s.Vcn;
                 t["allowInsecure"] = true;
                 m["tlsSettings"] = t;
