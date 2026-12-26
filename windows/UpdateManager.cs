@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace BatV2;
 
-/// <summary>GitHub Releases updater. Update traffic follows the active Ãƒâ€ NET tunnel.</summary>
+/// <summary>GitHub Releases updater. Update traffic follows the active ÆNET tunnel.</summary>
 internal static class UpdateManager
 {
     private const string ReleaseApi = "https://api.github.com/repos/Elmoshy/aenet/releases/latest";

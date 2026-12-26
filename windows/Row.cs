@@ -61,7 +61,7 @@ public class Row : INotifyPropertyChanged
     // lives in the tooltip so the state is shortened, never hidden
     public string CertBadge => IsReality ? "Reality" : IsPinned ? "Pinned" : IsTls ? "U\u00B7A" : "No TLS";
     public string CertTooltip => IsTls && !IsPinned
-        ? "Unverified Allowed (U\u00B7A) \u2014 unverified certificate. The connection still passes by your setting; \u00C6NET shows the state but never blocks it."
+        ? "Unverified Allowed (U\u00B7A) \u2014 unverified certificate. The connection still passes by your setting; ÆNET shows the state but never blocks it."
         : CertLong + ". " + CertDescription;
     public string CertTitle => IsReality ? "REALITY" : IsPinned ? "Certificate pinned"
         : IsTls ? "Unverified certificate" : "No TLS certificate";
