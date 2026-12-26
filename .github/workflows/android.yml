@@ -121,6 +121,14 @@ jobs:
             -PversionCode="$VC" \
             -Pabis="${ABIS:-arm64-v8a}"
 
+      - name: Verify the native libraries in the APK
+        run: |
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          echo "ABIs requested: ${ABIS:-arm64-v8a}"
+          echo "APK size: $(du -h "$APK" | cut -f1)"
+          echo "== native libraries inside the APK"
+          unzip -l "$APK" | grep -E "lib/[^/]+/" | awk '{print $4}' | sort -u || true
+
       - name: Verify the launcher label
         run: |
           APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
