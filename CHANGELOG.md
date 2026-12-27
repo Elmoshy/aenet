@@ -1,6 +1,10 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.1.2]
+### Changed
+- Version-only release: same code as 2.1.1, with Android `versionName` 2.1.2 / `versionCode` 212 and Windows assembly and file version 2.1.2, so an installed 2.1.1 is offered the update.
+
 ## [2.1.1]
 ### Changed
 - Reverted the 3D interface pass that shipped in 2.1.0. Android and Windows are back to the 2.0.2 look and behaviour: the Windows sidebar and wide layout are back, and the Android cards, buttons, navigation, scrollbars and animations are as they were.
