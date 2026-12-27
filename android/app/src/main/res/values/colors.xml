@@ -24,19 +24,4 @@
     <color name="warn_stroke">#73FFB300</color>
     <color name="err_tint">#14FF5252</color>
     <color name="err_stroke">#73FF5252</color>
-    <!-- 3D pass: the gradient faces and ledges of the mock's raised cards, buttons and disc -->
-    <color name="ledge">#050506</color>
-    <color name="ledge_light">#8D9098</color>
-    <color name="face_top">#131416</color>
-    <color name="face_bottom">#0B0B0D</color>
-    <color name="face_stroke">#24262B</color>
-    <color name="face_sel_top">#1E2024</color>
-    <color name="face_sel_bottom">#17181B</color>
-    <color name="face_dark_top">#1F2024</color>
-    <color name="face_dark_bottom">#161719</color>
-    <color name="face_light_bottom">#E2E4E8</color>
-    <color name="disc_top">#33353A</color>
-    <color name="disc_bottom">#0C0C0D</color>
-    <color name="metric_top">#121316</color>
-    <color name="metric_bottom">#0A0A0C</color>
 </resources>
