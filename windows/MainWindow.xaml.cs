@@ -11,6 +11,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace BatV2;
@@ -51,19 +52,12 @@ public partial class MainWindow : Window
     // (matched by identity) so failover keeps choosing by measured ping
     List<Server> guardServers;
 
-    /// True when the window is wide enough for the two column layout. Every layout switch hangs off this.
-    public static readonly DependencyProperty WideProperty =
-        DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
-
-    public bool Wide
-    {
-        get => (bool)GetValue(WideProperty);
-        set => SetValue(WideProperty, value);
-    }
-
-    const double WideFrom = 900;
-
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
+
+    /// a top-to-bottom face for the 3D materials; angle 90 runs light to dark downwards
+    static Brush Grad(string top, string bottom) => new LinearGradientBrush(
+        (Color)ColorConverter.ConvertFromString(top),
+        (Color)ColorConverter.ConvertFromString(bottom), 90);
 
     public MainWindow()
     {
@@ -161,7 +155,6 @@ public partial class MainWindow : Window
     {
         lastState = state;
         on = state is "Connected" or "Connecting" or "Retrying" or "Switching";
-        if (HeroPower != null) HeroPower.Content = on ? "Disconnect" : "Connect";
         Status.Text = state == "Switching" ? "Switching server" : state;
         tray.SetStatus(Status.Text);
         if (state == "Disconnected")
@@ -180,14 +173,11 @@ public partial class MainWindow : Window
         bool working = on && !connected;
         var color = connected ? "#FFFFFF" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
         Status.Foreground = B(color);
-        PowerIcon.Foreground = B(connected ? "#000000" : color);
-        Power.Background = B(connected ? "#2ECC71" : working ? "#1A1405" : "#0B0B0B");
-        Power.BorderBrush = B(connected ? "#2ECC71" : working ? "#FFB300" : "#262626");
-        if (HeroPower != null)
-        {
-            HeroPower.Background = B(connected ? "#2ECC71" : working ? "#FFB300" : "#FFFFFF");
-            HeroPower.Foreground = B("#000000");
-        }
+        PowerIcon.Foreground = B(connected ? "#04150B" : working ? "#FFB300" : "#CFD2D8");
+        // the disc keeps its 3D material in every state: a gradient face on its ledge
+        Power.Background = connected ? Grad("#3DDC84", "#23A862")
+            : working ? Grad("#3A2E12", "#14100A")
+            : Grad("#33353A", "#0C0C0D");
 
         if (state == "Connected")
         {
@@ -199,11 +189,9 @@ public partial class MainWindow : Window
             clock.Stop();
             guardServers = null;
         }
-        // Wide keeps ping/duration/cert on show in every state. Narrow follows
-        // Android: disconnected is just the centred status + subtitle, and the
-        // Duration/Ping/U·A row appears once connecting/connected. The cert
-        // badge still shows on the server card itself while disconnected.
-        if (HeroMetrics != null) HeroMetrics.Visibility = Visibility.Visible;
+        // Android's rule: disconnected is just the centred status + subtitle, and
+        // the Duration/Ping/certificate row appears once connecting/connected. The
+        // cert badge still shows on the server card itself while disconnected.
         if (SmallMetrics != null)
             SmallMetrics.Visibility = state == "Disconnected" ? Visibility.Collapsed : Visibility.Visible;
         UpdateDuration();
@@ -239,55 +227,48 @@ public partial class MainWindow : Window
         var text = connectedSince is DateTime since
             ? $"{(int)(DateTime.Now - since).TotalMinutes:00}:{(DateTime.Now - since).Seconds:00}"
             : "00:00";
-        if (HeroDurationText != null) HeroDurationText.Text = text;
         if (SmallDurationText != null) SmallDurationText.Text = text;
         var sel = Lb?.SelectedItem as Row;
         var ping = sel?.Ping ?? "- ms";
         var pingBrush = sel?.PingBrush ?? B("#8A8A8A");
-        if (HeroPingText != null) { HeroPingText.Text = ping; HeroPingText.Foreground = pingBrush; }
         if (SmallPingText != null) { SmallPingText.Text = ping; SmallPingText.Foreground = pingBrush; }
     }
 
-    // Breakpoint 900. Wide (>= 900, incl. maximized): sidebar + connection
-    // strip + two card columns. Narrow (< 900, down to the 360 minimum) is
-    // the Android layout: wordmark header, centred connection card with a
-    // big power circle, SERVERS + count left with All/Favorites and the
-    // small + on the right, one card column, bottom navigation with full
-    // labels. Checked widths: 360 (power 116, toolbar fits with the label,
-    // "Subscriptions" fits its quarter at 10.5pt), 420 (power 132), 600
-    // (power 144, same column breathing wider), 900 (wide takes over).
-    // Text ellipsizes instead of pushing anything off the edge.
+    // One column, always: the phone-sized layout of the mock. No rail and no wide
+    // variant, so nothing shifts when the window grows past 900 any more. Only the
+    // power disc and the bottom-nav label size step with the width, and the list
+    // keeps its bottom fade as the only sign that there is more below.
     void ApplyLayout()
     {
         double width = ActualWidth > 0 ? ActualWidth : Width;
-        bool wide = width >= WideFrom;
-        Wide = wide;
-        Rail.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        NarrowHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        NarrowNav.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        // toolbar columns: wide = label | filter | + | spacer | Ping all;
-        // narrow = label | (empty) | (empty) | filter right-aligned | +
-        Grid.SetColumn(FilterBox, wide ? 1 : 3);
-        Grid.SetColumn(AddButton, wide ? 2 : 4);
-        FilterBox.HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        FilterBox.Margin = wide ? new Thickness(14, 0, 0, 0) : new Thickness(0);
-        ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 10, 16, 0);
-        ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 18, 0, 12);
-        EmptyBox.Margin = wide ? new Thickness(0, 4, 13, 0) : new Thickness(0, 4, 0, 0);
         // big Android power circle, stepped so 360 keeps room for the list
         double power = width < 420 ? 116 : width < 560 ? 132 : 144;
         Power.Width = power;
         Power.Height = power;
         Power.CornerRadius = new CornerRadius(power / 2);
+        PowerLedge.CornerRadius = new CornerRadius(power / 2);
         PowerIcon.FontSize = power * 0.39;
         // full bottom-nav labels: smaller only where the quarter is tight
         double navFont = width < 400 ? 10.5 : 11.5;
         foreach (var btn in new[] { NNavServers, NNavSubs, NNavDiag, NNavSettings })
             btn.FontSize = navFont;
+        ServersPage.Margin = new Thickness(16, 10, 16, 0);
+        ToolbarGrid.Margin = new Thickness(2, 18, 0, 12);
+        EmptyBox.Margin = new Thickness(0, 4, 0, 0);
         UpdateFade();
+    }
+
+    // Gentle arrival for a page: it fades in and settles a few pixels up. Small
+    // and quick on purpose - the soft feel of the mock, not a show.
+    static void AnimateIn(UIElement page)
+    {
+        var slide = new TranslateTransform(0, 6);
+        page.RenderTransform = slide;
+        page.Opacity = 0;
+        page.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+        { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(200))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     void Nav_Click(object s, RoutedEventArgs e)
@@ -304,25 +285,19 @@ public partial class MainWindow : Window
         SettingsPage.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
         Title = "ÆNET — " + (view == "servers" ? "Servers" : view == "subs" ? "Subscriptions"
             : view == "diag" ? "Diagnostics" : "Settings");
-        foreach (var (btn, key) in new[]
-        {
-            (NavServers, "servers"), (NavSubs, "subs"), (NavDiag, "diag"), (NavSettings, "settings")
-        })
-        {
-            bool active = key == view;
-            btn.Background = B(active ? "#181818" : "#00000000");
-            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
-        }
-        // bottom navigation like Android: no active pill, white vs grey only
+        // the active item is the raised white pill from the mock, the rest stay flat
+        // and grey; swapping the style is the whole switch, no repainting
+        var onStyle = (Style)FindResource("NavBtnOn");
+        var offStyle = (Style)FindResource("NavBtn");
         foreach (var (btn, key) in new[]
         {
             (NNavServers, "servers"), (NNavSubs, "subs"), (NNavDiag, "diag"), (NNavSettings, "settings")
         })
-        {
-            bool active = key == view;
-            btn.Background = B("#00000000");
-            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
-        }
+            btn.Style = key == view ? onStyle : offStyle;
+        AnimateIn(view == "servers" ? (UIElement)ServersPage
+            : view == "subs" ? SubsPage
+            : view == "diag" ? DiagPage
+            : SettingsPage);
         if (view == "subs") RebuildSubs();
         RefreshChrome();
         ApplyLayout();
@@ -369,8 +344,6 @@ public partial class MainWindow : Window
     {
         if (Lb == null || NodeCount == null) return;
         NodeCount.Text = rows.Count.ToString(); // "SERVERS 10", like Android
-        NavServerCount.Text = rows.Count.ToString();
-        NavSubCount.Text = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().Count().ToString();
 
         int visible = rows.Count(r => !favoritesOnly || r.S.Favorite);
         EmptyBox.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -391,23 +364,19 @@ public partial class MainWindow : Window
 
     void RefreshCert()
     {
-        if (HeroCertChip == null) return;
+        if (SmallCertChip == null) return;
         var sel = Lb?.SelectedItem as Row;
-        foreach (var (chip, text) in new[] { (HeroCertChip, HeroCertText), (SmallCertChip, SmallCertText) })
+        SmallCertChip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
+        if (sel != null)
         {
-            chip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
-            if (sel == null) continue;
-            chip.Background = sel.CertBg;
-            chip.BorderBrush = sel.CertBorder;
-            // tiny badge under the ping (U\u00B7A = Unverified Allowed); the
-            // full certificate state is in the tooltip, never hidden
-            text.Text = sel.CertBadge;
-            text.Foreground = sel.CertBrush;
-            chip.ToolTip = sel.CertTooltip;
+            SmallCertChip.Background = sel.CertBg;
+            SmallCertChip.BorderBrush = sel.CertBorder;
+            // tiny badge beside the ping (U-A = Unverified Allowed); the full
+            // certificate state is in the tooltip, never hidden
+            SmallCertText.Text = sel.CertBadge;
+            SmallCertText.Foreground = sel.CertBrush;
+            SmallCertChip.ToolTip = sel.CertTooltip;
         }
-        CertBoxTitle.Text = sel?.CertTitle ?? "No server selected";
-        CertBoxText.Text = sel?.CertDescription ?? "Add a server to see its certificate state here.";
-        CertBoxIcon.Foreground = sel?.CertBrush ?? B("#8A8A8A");
     }
 
     void RefreshSettings()
@@ -835,8 +804,26 @@ public partial class MainWindow : Window
         _ = CheckSubscriptionAutoUpdateAsync();
     }
 
+    // the disc sinks into its ledge while it is held, then springs back
+    void Power_Down(object s, MouseButtonEventArgs e)
+    {
+        PowerLift.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(0, 3, TimeSpan.FromMilliseconds(90))
+            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+    }
+
+    void Power_Leave(object s, MouseEventArgs e) => PowerSpringBack();
+
+    void PowerSpringBack()
+    {
+        PowerLift.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(0, TimeSpan.FromMilliseconds(190))
+            { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 } });
+    }
+
     void Power_Up(object s, MouseButtonEventArgs e)
     {
+        PowerSpringBack();
         if (on) { guard.Stop(); return; }
         // map the visible selection back to the full list: the favorites filter
         // must never change which server actually connects
@@ -1160,8 +1147,6 @@ public partial class MainWindow : Window
     void ShowAddMenu(FrameworkElement anchor, PlacementMode mode) => ShowMenu(anchor, mode,
         ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile),
         ("New empty server", () => New_Click(null, null)), ("Add subscription", () => Sub_Click(null, null)));
-
-    void HeroPower_Click(object s, RoutedEventArgs e) => Power_Up(s, null);
 
     void More_Click(object s, RoutedEventArgs e) => ShowMenu((FrameworkElement)s, PlacementMode.Bottom,
         ("Add subscription", () => Sub_Click(null, null)), ("Update subscriptions", () => UpdateSubs_Click(null, null)),
