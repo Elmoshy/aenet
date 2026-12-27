@@ -391,12 +391,13 @@ class MainActivity : AppCompatActivity() {
         if (connecting && Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             connectAttempt++
             connecting = false
+            Guard.manualStop()          // also drops any recovery the guard had queued
             Engine.stop(this)
             render()
             return
         }
         if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
-            Guard.userStopped = true
+            Guard.manualStop()
             Engine.stop(this); connecting = false; render(); return
         }
         val s = selected() ?: run { toast("Add a server first"); return }
@@ -417,11 +418,18 @@ class MainActivity : AppCompatActivity() {
                 showError(r.error)
                 try {
                     Guard.currentId = r.server.id
+                    // tell the guard a start is in flight so it cannot decide the tunnel is dead
+                    // and tear it down while it is still coming up
+                    Guard.manualStart()
                     Engine.start(this, r.server, r.config)
                     // the monitor service keeps the process (and Guard) alive; starting it here, from the
                     // screen the user just used, is the one place Android always allows it
                     KeepService.start(this)
-                } catch (e: Exception) { connecting = false; showError(e.message ?: e.toString()) }
+                } catch (e: Exception) {
+                    connecting = false
+                    Guard.startFailed()
+                    showError(e.message ?: e.toString())
+                }
                 render()
             }
         }

@@ -50,9 +50,24 @@ object Guard {
     private var recovering = false
     private var seenNet: Network? = null
     private val recoveries = ArrayList<Long>()
-    private var keepAlivePending = false
     /** a recovery that had to wait because the phone had no network */
     private var waitingForNet = false
+
+    // ---- single-flight control. A tunnel start or stop is one operation at a time, there is at most
+    // one pending health check and at most one pending recovery, and a recovery never begins while a
+    // start is still in flight. Without this, one drop could schedule several recoveries and each of
+    // them tore the tunnel down again, which is the reconnect loop.
+    private var startInFlight = false
+    private var connectedAt = 0L
+    private var lastRecoverAt = 0L
+    private var backoffMs = 0L
+    private var pendingCheck: Runnable? = null
+    private var pendingRecover: Runnable? = null
+
+    // timing rules live in ReconnectPolicy so they can be tested; see ReconnectPolicyTest
+    private const val GRACE_MS = ReconnectPolicy.GRACE_MS
+    private const val FAILURES_TO_RECOVER = ReconnectPolicy.FAILURES_TO_RECOVER
+    private const val START_WATCHDOG_MS = ReconnectPolicy.START_WATCHDOG_MS
 
     fun install(a: Application) {
         app = a
@@ -73,7 +88,7 @@ object Guard {
                         seenNet = network
                         if (waitingForNet) {
                             waitingForNet = false
-                            main.postDelayed({ recoverUnlessYielded("network is back") }, 2500)
+                            scheduleRecover("network is back", 2500)
                         } else if (changed) onNetworkChanged()
                     }
                 }
@@ -99,17 +114,22 @@ object Guard {
         duration = ex.getString(V2rayConstants.SERVICE_DURATION_BROADCAST_EXTRA) ?: ""
         if (state == V2rayConstants.CONNECTION_STATES.CONNECTED && prev != V2rayConstants.CONNECTION_STATES.CONNECTED) {
             failures = 0; health = 0; waitingForNet = false
+            startInFlight = false
+            connectedAt = System.currentTimeMillis()
+            backoffMs = 0
+            cancelPendingRecover()
             KeepService.start(app)
-            main.postDelayed({ check("after connect") }, 4000)
+            scheduleCheck(4000, "after connect")
         }
         if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             health = 0; failures = 0
+            startInFlight = false
             if (userStopped || !Prefs.autoReconnect) KeepService.stop(app)
             // Recover only an unexpected drop from an established connection. A user stop
             // sets userStopped before calling Engine.stop and therefore is never restarted.
             if (prev == V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped && !recovering) {
                 // give another VPN app a moment to show up before deciding this was a drop
-                main.postDelayed({ recoverUnlessYielded("unexpected disconnect") }, 1500)
+                scheduleRecover("unexpected disconnect", 1500)
             }
         }
         onChange?.invoke()
@@ -126,14 +146,74 @@ object Guard {
 
     private fun onNetworkChanged() {
         if (state != V2rayConstants.CONNECTION_STATES.CONNECTED) return
+        if (recovering || startInFlight) return
+        // right after a connect the change is the VPN interface itself coming up, not a real drop
+        if (System.currentTimeMillis() - connectedAt < GRACE_MS) return
         AppLog.add("network changed, checking the tunnel")
-        failures = 0              // the new network gets two chances like any other check
-        main.postDelayed({ check("network changed") }, 2500)
+        failures = 0              // the new network gets the full set of chances
+        scheduleCheck(2500, "network changed")
+    }
+
+    /** one pending health check at a time: a newer request replaces the older one */
+    private fun scheduleCheck(delayMs: Long, reason: String) {
+        pendingCheck?.let { main.removeCallbacks(it) }
+        val r = Runnable { pendingCheck = null; check(reason) }
+        pendingCheck = r
+        main.postDelayed(r, delayMs)
+    }
+
+    private fun cancelPendingCheck() {
+        pendingCheck?.let { main.removeCallbacks(it) }
+        pendingCheck = null
+    }
+
+    /** one pending recovery at a time: a drop that is already being handled is not handled twice */
+    private fun scheduleRecover(reason: String, delayMs: Long) {
+        pendingRecover?.let { main.removeCallbacks(it) }
+        val r = Runnable { pendingRecover = null; recoverUnlessYielded(reason) }
+        pendingRecover = r
+        main.postDelayed(r, delayMs)
+    }
+
+    private fun cancelPendingRecover() {
+        pendingRecover?.let { main.removeCallbacks(it) }
+        pendingRecover = null
+    }
+
+    /** the screen starts a tunnel by hand: hold the guard off until that start settles */
+    fun manualStart() {
+        startInFlight = true
+        connectedAt = 0
+        failures = 0
+        health = 0
+        cancelPendingRecover()
+        cancelPendingCheck()
+        main.postDelayed({ if (startInFlight && state != V2rayConstants.CONNECTION_STATES.CONNECTED) startInFlight = false }, START_WATCHDOG_MS)
+    }
+
+    /** a hand-started tunnel never came up: let the guard look at it again */
+    fun startFailed() {
+        startInFlight = false
+    }
+
+    /** the user asked to stop: nothing may restart it */
+    fun manualStop() {
+        userStopped = true
+        startInFlight = false
+        cancelPendingRecover()
+        cancelPendingCheck()
     }
 
     // ------------------------------------------------------------------ health check (main thread)
     private fun check(reason: String) {
-        if (state != V2rayConstants.CONNECTION_STATES.CONNECTED || recovering || checking) return
+        if (state != V2rayConstants.CONNECTION_STATES.CONNECTED || recovering || checking || startInFlight) return
+        val now = System.currentTimeMillis()
+        val sinceConnect = now - connectedAt
+        if (!ReconnectPolicy.probeCounts(connectedAt, now)) {
+            // the tunnel is still warming up; judge it after the grace period instead of failing it now
+            scheduleCheck(GRACE_MS - sinceConnect + 500, reason)
+            return
+        }
         checking = true
         val gen = ++checkGen
         main.postDelayed({ if (checking && checkGen == gen) { checking = false; onResult(-1, reason) } }, 15_000)
@@ -144,12 +224,12 @@ object Guard {
 
     private fun onResult(d: Long, reason: String) {
         if (d > 0) {
-            failures = 0; health = 1
+            failures = 0; health = 1; backoffMs = 0
             currentId?.let { pings[it] = d }
         } else {
             failures++; health = -1
             AppLog.add("health check failed ($reason) #$failures")
-            if (failures >= 2) recover(reason) else main.postDelayed({ check("retry") }, 5000)
+            if (failures >= FAILURES_TO_RECOVER) recover(reason) else scheduleCheck(6000, "retry")
         }
         onChange?.invoke()
     }
@@ -184,26 +264,30 @@ object Guard {
 
     private fun recover(reason: String) {
         if (recovering || userStopped) return
+        // a start is still settling: try again once it has had its watchdog window, never alongside it
+        if (startInFlight) { scheduleRecover(reason, START_WATCHDOG_MS); return }
+        // nothing to fix: the tunnel is up and its last probe did not fail
+        if (state == V2rayConstants.CONNECTION_STATES.CONNECTED && health >= 0) return
         if (!Prefs.autoReconnect) { AppLog.add("tunnel looks dead, auto reconnect is off"); return }
         if (!online()) { waitingForNet = true; AppLog.add("no network, waiting for it to return"); return }
         val now = System.currentTimeMillis()
+        // Two recoveries in quick succession are the same drop seen twice: each one tears the tunnel
+        // down and cuts the connection, so the second is folded into the first.
+        val wait = ReconnectPolicy.waitBeforeRecovery(lastRecoverAt, now)
+        if (wait >= 0) { scheduleRecover(reason, wait); return }
         recoveries.removeAll { now - it > 10 * 60_000 }
-        if (recoveries.size >= 4) {
-            if (!Prefs.keepAlive) { AppLog.add("too many recoveries in 10 minutes, waiting"); return }
-            // keep alive: never give up, but at most one try a minute
-            val wait = 60_000 - (now - recoveries.last())
-            if (wait > 0) {
-                if (!keepAlivePending) {
-                    keepAlivePending = true
-                    AppLog.add("keep alive: next try in ${wait / 1000}s")
-                    main.postDelayed({ keepAlivePending = false; if (!userStopped && health != 1) recoverUnlessYielded(reason) }, wait)
-                }
-                return
-            }
-            recoveries.removeAt(0)
+        if (recoveries.size >= 4 && !Prefs.keepAlive) {
+            AppLog.add("too many recoveries in 10 minutes, waiting before the next try")
+            scheduleRecover(reason, ReconnectPolicy.MAX_BACKOFF_MS)
+            return
         }
+        lastRecoverAt = now
+        backoffMs = ReconnectPolicy.nextBackoff(backoffMs)
+        // "Never give up" promises one try a minute, so keep that ceiling when it is on
+        if (Prefs.keepAlive) backoffMs = minOf(backoffMs, 60_000L)
         recoveries.add(now)
         recovering = true
+        cancelPendingCheck()
         val store = Store(app)
         worker.execute {
             try {
@@ -215,34 +299,56 @@ object Guard {
                 if (userStopped) return@execute
                 Thread.sleep(1_500)      // let the old VPN service finish closing
                 if (userStopped) return@execute
-                var done = tryStart(store, cur, true)
-                if (!done && !userStopped) {
-                    AppLog.add("no server passed the test, starting ${cur.name} anyway")
-                    tryStart(store, cur, false)
+                // exactly one start per attempt. The old code started a second time when the first
+                // one had not reported CONNECTED within the wait, which tore down a tunnel that was
+                // still coming up.
+                when (tryStart(store, cur, true)) {
+                    StartResult.CONNECTED -> Unit
+                    StartResult.NOT_STARTED -> if (!userStopped) {
+                        AppLog.add("no server passed the test, starting ${cur.name} anyway")
+                        if (tryStart(store, cur, false) != StartResult.CONNECTED)
+                            AppLog.add("${cur.name} did not come up")
+                    }
+                    StartResult.STARTED_NOT_CONNECTED ->
+                        AppLog.add("${cur.name} is still coming up, not starting it a second time")
                 }
             } catch (e: Exception) {
                 AppLog.add("recovery failed: " + (e.message ?: e.toString()))
             } finally {
-                main.post { recovering = false; failures = 0; onChange?.invoke() }
+                main.post {
+                    recovering = false
+                    failures = 0
+                    // a failed attempt waits for the backoff instead of starting again straight away
+                    if (state != V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped)
+                        scheduleRecover("retry after a failed attempt", backoffMs)
+                    onChange?.invoke()
+                }
             }
         }
     }
 
+    private enum class StartResult { CONNECTED, STARTED_NOT_CONNECTED, NOT_STARTED }
+
     /** @param requireOk only start when the test passes */
-    private fun tryStart(store: Store, s: Server, requireOk: Boolean): Boolean {
-        val r = try { Engine.prepare(s) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return false }
+    private fun tryStart(store: Store, s: Server, requireOk: Boolean): StartResult {
+        val r = try { Engine.prepare(s) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return StartResult.NOT_STARTED }
         if (r.pinned) store.upsert(r.server)
         pings[r.server.id] = if (r.error == null) r.delay else -1L
-        if (requireOk && r.error != null) return false
+        if (requireOk && r.error != null) return StartResult.NOT_STARTED
+        startInFlight = true
         try { Engine.startBackground(r.server, r.config) } catch (e: Exception) {
             AppLog.add("background start was refused: " + (e.message ?: e.toString()))
-            return false
+            startInFlight = false
+            return StartResult.NOT_STARTED
         }
-        return waitFor(V2rayConstants.CONNECTION_STATES.CONNECTED, 12_000)
+        return if (waitFor(V2rayConstants.CONNECTION_STATES.CONNECTED, 12_000)) StartResult.CONNECTED
+        else StartResult.STARTED_NOT_CONNECTED
     }
 
     private fun stopAndWait() {
         if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) return
+        startInFlight = false
+        cancelPendingCheck()
         main.post { Engine.stop(app) }
         waitFor(V2rayConstants.CONNECTION_STATES.DISCONNECTED, 6_000)
     }
