@@ -1,4 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Disconnected: the raised disc of the mock, a gradient face with no ring. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/card" />
-    <stroke android:width="3dp" android:color="@color/stroke" />
+    <gradient android:startColor="@color/disc_top" android:endColor="@color/disc_bottom" android:angle="270" />
 </shape>
