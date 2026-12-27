@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Connecting: warm face plus the amber ring and the spinning arc. -->
+<!-- Connecting: white ring on the raised card colour, with the spinning arc. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <gradient android:startColor="#3A2E12" android:endColor="#14100A" android:angle="270" />
-    <stroke android:width="3dp" android:color="@color/warn" />
+    <solid android:color="@color/card_selected" />
+    <stroke android:width="3dp" android:color="@color/white" />
 </shape>

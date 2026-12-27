@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Connected: the same raised disc in the good-ping green. -->
+<!-- Connected: solid green, same green as a good ping. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <gradient android:startColor="#3DDC84" android:endColor="#23A862" android:angle="270" />
+    <solid android:color="@color/ok" />
+    <stroke android:width="3dp" android:color="@color/ok" />
 </shape>

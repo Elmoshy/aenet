@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Round + button: raised white disc with the same ledge as the pills. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="#33000000">
     <item android:id="@android:id/mask">
@@ -8,17 +7,8 @@
         </shape>
     </item>
     <item>
-        <layer-list>
-            <item android:top="3dp">
-                <shape android:shape="oval">
-                    <solid android:color="@color/ledge_light" />
-                </shape>
-            </item>
-            <item android:bottom="3dp">
-                <shape android:shape="oval">
-                    <gradient android:startColor="@color/white" android:endColor="@color/face_light_bottom" android:angle="270" />
-                </shape>
-            </item>
-        </layer-list>
+        <shape android:shape="oval">
+            <solid android:color="@color/white" />
+        </shape>
     </item>
 </ripple>
