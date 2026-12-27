@@ -1,6 +1,14 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.1.1]
+### Changed
+- Reverted the 3D interface pass that shipped in 2.1.0. Android and Windows are back to the 2.0.2 look and behaviour: the Windows sidebar and wide layout are back, and the Android cards, buttons, navigation, scrollbars and animations are as they were.
+
+## [2.1.0]
+### Changed
+- 3D interface pass from a design mock: raised cards, buttons and power disc, one column at every window size, a white navigation pill and no visible scrollbars. Reverted in 2.1.1.
+
 ## [2.0.2]
 ### Changed
 - Ping checks the port first (1.5 s limit), then sends one request (3 s limit).
