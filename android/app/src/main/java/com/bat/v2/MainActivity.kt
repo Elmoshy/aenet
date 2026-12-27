@@ -17,12 +17,9 @@ import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.animation.Animation
-import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
-import android.view.animation.OvershootInterpolator
 import android.view.animation.RotateAnimation
 import android.widget.EditText
 import android.widget.ImageButton
@@ -144,16 +141,6 @@ class MainActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
-        // the disc sinks a little while it is held and springs back on release
-        findViewById<View>(R.id.btnPower).setOnTouchListener { v, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> v.animate().translationY(3f * resources.displayMetrics.density)
-                    .setDuration(90).setInterpolator(DecelerateInterpolator()).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().translationY(0f)
-                    .setDuration(190).setInterpolator(OvershootInterpolator(0.6f)).start()
-            }
-            false
-        }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMore(it) }
@@ -341,24 +328,10 @@ class MainActivity : AppCompatActivity() {
             Triple(R.id.navDiagIcon, R.id.navDiagText, 2),
             Triple(R.id.navSettingsIcon, R.id.navSettingsText, 3)
         )
-        // the active item is the raised white pill from the mock, so its icon and
-        // label go dark; the rest stay flat and grey
         for ((iconId, textId, i) in navs) {
-            val c = getColor(if (i == t) R.color.bg else R.color.grey)
+            val c = getColor(if (i == t) R.color.white else R.color.grey)
             findViewById<ImageView>(iconId).setColorFilter(c)
             findViewById<TextView>(textId).setTextColor(c)
-        }
-        val navIds = listOf(R.id.navServers, R.id.navSubs, R.id.navDiag, R.id.navSettings)
-        for ((i, id) in navIds.withIndex())
-            findViewById<View>(id).setBackgroundResource(if (i == t) R.drawable.bg_nav_on else R.drawable.bg_nav_idle)
-        // gentle arrival: a short fade and a few pixels of rise, no bounce
-        val pageIds = listOf(R.id.pageServers, R.id.pageSubs, R.id.pageDiag, R.id.pageSettings)
-        findViewById<View>(pageIds[t]).apply {
-            animate().cancel()
-            alpha = 0f
-            translationY = 6f * resources.displayMetrics.density
-            animate().alpha(1f).translationY(0f).setDuration(190)
-                .setInterpolator(DecelerateInterpolator()).start()
         }
         when (t) {
             1 -> refreshSubsPage()
