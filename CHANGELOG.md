@@ -1,6 +1,12 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [Unreleased]
+### Changed
+- Android and Windows: the raised 3D look from the design mock - cards, buttons and the power disc stand on a ledge with a soft shadow, hover and press are gentle, and the active navigation item is a white pill.
+- Android and Windows: one column at every window size. The Windows sidebar and the wide two-column layout are gone, so both apps now look the same.
+- Android and Windows: no scrollbar is drawn anywhere; the fade at the bottom edge still shows there is more below.
+
 ## [2.0.2]
 ### Changed
 - Ping checks the port first (1.5 s limit), then sends one request (3 s limit).
