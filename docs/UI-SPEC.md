@@ -17,33 +17,10 @@ Native UI only: Android Kotlin + Views/XML, Windows C# + WPF/XAML. No WebView.
 
 | Item | Android | Windows |
 |---|---|---|
-| Navigation | Bottom bar: Servers / Subscriptions / Diagnose / Settings | Bottom bar, same four items, full labels |
-| Connection panel | No box around it, power 128 disc | No box around it, power 116-144 disc by width |
-| Server list | Single column cards | Single column cards, content column capped at 560 and centred |
-| Default window | — | 520×860 |
-
-One column on both apps at every window size: there is no sidebar or rail, and
-no layout switches at 900 any more.
-
-## Materials (3D)
-
-The raised look of the mock's phone column, on both apps:
-
-| Item | Value |
-|---|---|
-| Card face | vertical gradient #131416 → #0B0B0D, 1 stroke #24262B, radius 16 |
-| Selected card face | vertical gradient #1E2024 → #17181B, 1.5 stroke #FFFFFF |
-| Ledge | dark #050506 sitting 3 below the face; light #8D9098 under white buttons |
-| White button face | vertical gradient #FFFFFF → #E2E4E8, light ledge, soft shadow |
-| Dark button face | vertical gradient #1F2024 → #161719, dark ledge |
-| Power disc | gradient #33353A → #0C0C0D, green #3DDC84 → #23A862 when connected, amber face while connecting |
-| Active navigation item | raised white pill, dark icon and label |
-| Press | the face sinks 2-3 and springs back (Windows: 80 ms down, 180 ms back with ease-out; Android: 90/190 ms) |
-| Hover | a 4-10% veil fades in over 140-200 ms, nothing snaps |
-| Page change | fade in over 170 ms with a 6 rise, no bounce |
-
-No scrollbar is ever drawn on either app: the wheel, keys and touch still
-scroll, and the fade at the bottom edge is the only sign that there is more.
+| Navigation | Bottom bar: Servers / Subscriptions / Diagnose / Settings | Sidebar 216 wide at window ≥900; compact top navigation below that |
+| Connection panel | Radius 26 panel, power 148 circle | Wide panel, power 104; compact panel, power 140 |
+| Server list | Single column cards | Two-column card grid when wide, single column when compact |
+| Default window | — | 1080×760 |
 
 ## Connection panel
 
