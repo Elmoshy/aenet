@@ -97,6 +97,7 @@
                         android:background="@drawable/bg_power"
                         android:clickable="true"
                         android:contentDescription="Connect"
+                        android:elevation="8dp"
                         android:focusable="true">
 
                         <ImageView
@@ -443,13 +444,15 @@
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:clipToPadding="false"
-                    android:paddingBottom="14dp" />
+                    android:paddingBottom="14dp"
+                    android:scrollbars="none" />
             </LinearLayout>
         </FrameLayout>
 
         <!-- ================= subscriptions ================= -->
         <ScrollView
             android:id="@+id/pageSubs"
+            android:scrollbars="none"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true"
@@ -521,6 +524,7 @@
         <!-- ================= diagnostics ================= -->
         <ScrollView
             android:id="@+id/pageDiag"
+            android:scrollbars="none"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true"
@@ -643,6 +647,7 @@
         <!-- ================= settings ================= -->
         <ScrollView
             android:id="@+id/pageSettings"
+            android:scrollbars="none"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true"
