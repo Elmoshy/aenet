@@ -1,0 +1,61 @@
+package com.bat.v2
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The guard must turn one drop into at most one recovery, and back off instead of looping. */
+class ReconnectPolicyTest {
+
+    @Test
+    fun aProbeRightAfterConnectDoesNotCount() {
+        val connectedAt = 1_000_000L
+        assertFalse(ReconnectPolicy.probeCounts(connectedAt, connectedAt))
+        assertFalse(ReconnectPolicy.probeCounts(connectedAt, connectedAt + ReconnectPolicy.GRACE_MS - 1))
+        assertTrue(ReconnectPolicy.probeCounts(connectedAt, connectedAt + ReconnectPolicy.GRACE_MS))
+    }
+
+    @Test
+    fun theFirstRecoveryStartsImmediately() {
+        assertEquals(-1L, ReconnectPolicy.waitBeforeRecovery(0L, 5_000L))
+    }
+
+    @Test
+    fun aSecondDropInsideTheGapIsFoldedIntoTheFirst() {
+        val first = 10_000L
+        // one second after the first recovery the guard must wait, not tear the tunnel down again
+        assertEquals(
+            ReconnectPolicy.MIN_GAP_MS - 1_000L,
+            ReconnectPolicy.waitBeforeRecovery(first, first + 1_000L)
+        )
+        // the same moment twice: the second call still waits, it does not run alongside
+        assertEquals(
+            ReconnectPolicy.MIN_GAP_MS - 1_000L,
+            ReconnectPolicy.waitBeforeRecovery(first, first + 1_000L)
+        )
+    }
+
+    @Test
+    fun aDropAfterTheGapRecoversImmediately() {
+        val first = 10_000L
+        assertEquals(-1L, ReconnectPolicy.waitBeforeRecovery(first, first + ReconnectPolicy.MIN_GAP_MS))
+        assertEquals(-1L, ReconnectPolicy.waitBeforeRecovery(first, first + 10 * ReconnectPolicy.MIN_GAP_MS))
+    }
+
+    @Test
+    fun backoffDoublesUpToTheCap() {
+        assertEquals(15_000L, ReconnectPolicy.nextBackoff(0L))
+        assertEquals(30_000L, ReconnectPolicy.nextBackoff(15_000L))
+        assertEquals(60_000L, ReconnectPolicy.nextBackoff(30_000L))
+        assertEquals(120_000L, ReconnectPolicy.nextBackoff(60_000L))
+        assertEquals(240_000L, ReconnectPolicy.nextBackoff(120_000L))
+        assertEquals(ReconnectPolicy.MAX_BACKOFF_MS, ReconnectPolicy.nextBackoff(240_000L))
+        assertEquals(ReconnectPolicy.MAX_BACKOFF_MS, ReconnectPolicy.nextBackoff(ReconnectPolicy.MAX_BACKOFF_MS))
+    }
+
+    @Test
+    fun itTakesThreeFailuresBeforeTheTunnelIsTreatedAsDead() {
+        assertEquals(3, ReconnectPolicy.FAILURES_TO_RECOVER)
+    }
+}
