@@ -322,7 +322,8 @@ public partial class MainWindow : Window
         foreach (var (btn, fav) in new[] { (FilterAll, false), (FilterFav, true) })
         {
             bool active = favoritesOnly == fav;
-            btn.Background = B(active ? "#FFFFFF" : "#00000000");
+            // the active side keeps the 3D face of the mock's segmented control
+            btn.Background = active ? Grad("#FFFFFF", "#E2E4E8") : B("#00000000");
             btn.Foreground = B(active ? "#000000" : "#8A8A8A");
         }
     }
