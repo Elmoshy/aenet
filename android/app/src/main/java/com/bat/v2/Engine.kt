@@ -11,6 +11,7 @@ import com.bat.v2.core.Server
 import dev.dev7.lib.v2ray.V2rayController
 import dev.dev7.lib.v2ray.interfaces.LatencyDelayListener
 import dev.dev7.lib.v2ray.utils.Utilities
+import dev.dev7.lib.v2ray.utils.V2rayConfigs
 import libv2ray.Libv2ray
 import java.io.File
 import java.io.RandomAccessFile
@@ -59,6 +60,10 @@ object Engine {
     @Suppress("DEPRECATION")
     fun startBackground(s: Server, cfg: String) {
         truncateLog()
+        // only init() (from an activity) sets these. Without them a start after reboot posts a
+        // notification with icon 0, which Android rejects
+        V2rayConfigs.currentConfig.applicationIcon = R.drawable.ic_stat
+        V2rayConfigs.currentConfig.applicationName = app.getString(R.string.app_name)
         V2rayController.StartV2ray(app, s.name, cfg, blockedApps())
     }
 

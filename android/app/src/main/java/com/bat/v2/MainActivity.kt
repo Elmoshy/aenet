@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity() {
                     // and tear it down while it is still coming up
                     Guard.manualStart()
                     Engine.start(this, r.server, r.config)
+                    Prefs.addRecent(r.server.id)
                     // the monitor service keeps the process (and Guard) alive; starting it here, from the
                     // screen the user just used, is the one place Android always allows it
                     KeepService.start(this)
@@ -433,6 +434,43 @@ class MainActivity : AppCompatActivity() {
                 render()
             }
         }
+    }
+
+    // ---------------------------------------------------------------- best and recent
+    private var connectBestAfterPing = false
+
+    private fun idle() = !connecting && Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED
+
+    /** ping everything, then connect to the fastest server that answered */
+    private fun connectBest() {
+        if (!idle()) { toast("Disconnect first"); return }
+        if (servers.isEmpty()) { toast("Add a server first"); return }
+        toast("Looking for the best server...")
+        connectBestAfterPing = true
+        pingAll()
+    }
+
+    private fun finishConnectBest() {
+        connectBestAfterPing = false
+        if (!idle()) return
+        val best = servers.filter { (Guard.pings[it.id] ?: -1L) > 0 }.minByOrNull { Guard.pings[it.id]!! }
+        if (best == null) { toast("No server answered"); return }
+        connectTo(best.id)
+    }
+
+    private fun connectTo(id: String) {
+        if (!idle()) { toast("Disconnect first"); return }
+        store.selectedId = id
+        refreshList()
+        onPower()
+    }
+
+    private fun showRecent() {
+        val list = Prefs.recent.mapNotNull { id -> servers.firstOrNull { it.id == id } }
+        if (list.isEmpty()) { toast("No recent connections yet"); return }
+        AlertDialog.Builder(this).setTitle("Recent connections")
+            .setItems(list.map { it.name }.toTypedArray()) { _, i -> connectTo(list[i].id) }
+            .setNegativeButton("Cancel", null).show()
     }
 
     // ---------------------------------------------------------------- ping
@@ -462,6 +500,7 @@ class MainActivity : AppCompatActivity() {
         if (isDestroyed) return
         if (!Pinger.pinging()) {
             sortByPing()
+            if (connectBestAfterPing) finishConnectBest()
             if (scrollToTopAfterPing) {
                 scrollToTopAfterPing = false
                 rv.scrollToPosition(0)
@@ -557,7 +596,8 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- more menu
     private fun showMore(anchor: View) {
         val items = listOf(
-            "Core log", "Apps that bypass the VPN", "Delete all servers", "About", "Check for updates"
+            "Core log", "Apps that bypass the VPN", "Delete all servers", "About", "Check for updates",
+            "Best connection", "Recent connections", "Ping all"
         )
         val m = PopupMenu(this, anchor)
         items.forEachIndexed { i, t -> m.menu.add(0, i, i, t) }
@@ -568,6 +608,9 @@ class MainActivity : AppCompatActivity() {
                 2 -> confirmDeleteAll()
                 3 -> showAbout()
                 4 -> checkForUpdates(manual = true)
+                5 -> connectBest()
+                6 -> showRecent()
+                7 -> pingAll()
             }
             true
         }
@@ -1081,6 +1124,9 @@ class MainActivity : AppCompatActivity() {
         val root = findViewById<LinearLayout>(R.id.settingsList)
         root.removeAllViews()
         var c = settingsSection(root, "Connection")
+        settingsRow(c, "Best connection", "Ping every server and connect to the fastest") { connectBest() }
+        settingsRow(c, "Recent connections", "Reconnect to a server you used lately") { showRecent() }
+        settingsRow(c, "Ping all", "Measure every server and sort by speed") { pingAll() }
         settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
             { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
         settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",

@@ -18,4 +18,17 @@ sub(S, '        Log.i("TUN2SOCKS", newMessage);\n', '        Log.i("TUN2SOCKS", 
 # a quick stop/start must be able to set the tunnel up again, and revoke must stop the core too
 sub(S, "            staticsBroadCastService.sendDisconnectedBroadCast(this);\n", "            isServiceSetupStarted = false;\n            staticsBroadCastService.sendDisconnectedBroadCast(this);\n")
 sub(S, "    public void onRevoke() {\n        stopService();\n", "    public void onRevoke() {\n        if (v2rayCoreExecutor != null) v2rayCoreExecutor.stopCore(false);\n        stopService();\n")
+# crash: stopForeground then a new startForegroundService on the same instance never called startForeground
+X = "                    currentConfig = (V2rayConfigModel) intent.getSerializableExtra(V2rayConstants.V2RAY_SERVICE_CONFIG_EXTRA);\n"
+sub(S, X, "                    notificationService = new NotificationService(this);\n" + X)
+# crash: sticky restart with no intent
+X = "    public int onStartCommand(Intent intent, int flags, int startId) {\n"
+sub(S, X, X + "        if (intent == null) {\n            stopService();\n            return START_NOT_STICKY;\n        }\n")
+# crash: unregistering a receiver that was never registered
+sub(S, "        unregisterReceiver(serviceCommandBroadcastReceiver);\n", "        try { unregisterReceiver(serviceCommandBroadcastReceiver); } catch (Exception ignore) {}\n")
+# crash: a quick stop nulls the field before the reader threads touch it
+sub(T, "getFilesDir()).start();\n", "getFilesDir()).start();\n            final Process started = tun2SocksProcess;\n")
+sub(T, "new Scanner(tun2SocksProcess.getInputStream())", "new Scanner(started.getInputStream())")
+sub(T, "new Scanner(tun2SocksProcess.getErrorStream())", "new Scanner(started.getErrorStream())")
+sub(T, "Process own = tun2SocksProcess;", "Process own = started;")
 print("engine patched")
