@@ -1,6 +1,10 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.1.3]
+### Fixed
+- Android: the app could reconnect over and over and cut the connection each time. One drop could queue two recoveries and every recovery restarts the tunnel, and a start that took longer than 12 seconds was started a second time while the first one was still connecting. The guard now runs one recovery at a time, keeps at least 20 seconds between them, backs off exponentially after a failed attempt (15s doubling to 5 minutes), ignores probes during the first 20 seconds after a connect, and never stops a tunnel that is still starting. A user stop cancels any queued recovery.
+
 ## [2.1.2]
 ### Changed
 - Version-only release: same code as 2.1.1, with Android `versionName` 2.1.2 / `versionCode` 212 and Windows assembly and file version 2.1.2, so an installed 2.1.1 is offered the update.
