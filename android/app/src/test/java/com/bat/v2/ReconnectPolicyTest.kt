@@ -58,4 +58,14 @@ class ReconnectPolicyTest {
     fun itTakesThreeFailuresBeforeTheTunnelIsTreatedAsDead() {
         assertEquals(3, ReconnectPolicy.FAILURES_TO_RECOVER)
     }
+
+    @Test
+    fun aTunnelThatIsStillMovingBytesIsNotDead() {
+        // a speed test or a download starves the probe; restarting the tunnel there is what ended the transfer
+        val now = 1_000_000L
+        assertTrue(ReconnectPolicy.busyEnough(now - 5_000L, now))
+        assertTrue(ReconnectPolicy.busyEnough(now - ReconnectPolicy.TRAFFIC_GRACE_MS + 1, now))
+        assertFalse(ReconnectPolicy.busyEnough(now - ReconnectPolicy.TRAFFIC_GRACE_MS, now))
+        assertFalse(ReconnectPolicy.busyEnough(0L, now))
+    }
 }
