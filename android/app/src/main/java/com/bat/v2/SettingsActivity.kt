@@ -17,14 +17,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
-import com.bat.v2.core.SubAutoUpdate
 
 /** Settings screen, built in code: sections with rows on the same black cards as the main screen. */
 class SettingsActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private var batterySub: TextView? = null
-    private var subAutoSub: TextView? = null
     private var dnsPrimarySub: TextView? = null
     private var dnsSecondarySub: TextView? = null
 
@@ -45,38 +42,19 @@ class SettingsActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(px(44), px(44)))
         header.addView(TextView(this).apply {
-            text = "Settings"; textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.white))
+            text = "DNS, battery & VPN"; textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.white))
             setPadding(px(8), 0, 0, 0)
         })
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)))
 
-        // ---- connection
-        var c = section("Connection")
-        switchRow(c, "Restart automatically", "Restart the tunnel when it stops working", { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
-        switchRow(c, "Pin certificates automatically", "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents", { Prefs.autoPin }) { Prefs.autoPin = it }
-        switchRow(c, "Fragment", "Split the TLS hello for every server. Reconnect to apply", { Prefs.fragment }) { Prefs.fragment = it }
-        switchRow(c, "Mux", "Share one connection between requests (not used with Vision). Reconnect to apply", { Prefs.mux }) { Prefs.mux = it }
-        switchRow(c, "Unverified certificates", "Skip the certificate check for every TLS server, exactly like allowInsecure in a link", { Prefs.allowUnverified }) { Prefs.allowUnverified = it }
-        switchRow(c, "Detailed core log", "Uses more battery. Applies at the next connect", { Prefs.detailedLog }) { Prefs.detailedLog = it }
-
-        // ---- keep alive
-        c = section("Keep VPN alive")
-        switchRow(c, "Never give up", "Keep restarting the selected server, one try a minute, instead of stopping after a few failures", { Prefs.keepAlive }) { Prefs.keepAlive = it }
-        switchRow(c, "Start after reboot", "Reconnect to the last server when the phone restarts. Connect once first so the VPN permission is granted", { Prefs.startOnBoot }) { Prefs.startOnBoot = it }
+        // The switches themselves live on the Settings tab: this screen keeps what a switch cannot do,
+        // the Android screens and the DNS addresses. Nothing here is offered twice.
+        var c = section("Background")
         batterySub = row(c, "Battery optimization", "") { openOrToast(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         row(c, "Block connections without VPN",
             "Opens Android VPN settings. Tap the gear next to ÆNET and turn on Always-on VPN and Block connections without VPN. This is the strongest kill switch and it survives a reboot") {
             openOrToast(Intent(Settings.ACTION_VPN_SETTINGS))
         }
-
-        // ---- subscriptions
-        c = section("Subscriptions")
-        subAutoSub = row(c, "Auto-update subscriptions", subAutoSummary()) {
-            SubUpdater.showIntervalPicker(this) { subAutoSub?.text = subAutoSummary() }
-        }
-        note("Auto-update runs while ÆNET is open or its process is alive (for example while the VPN is connected). " +
-            "If Android stops the app, nothing updates in the background; due subscriptions update the next time you open ÆNET. " +
-            "A failed update keeps the old servers and never interrupts a live connection.")
 
         // ---- DNS
         c = section("DNS")
@@ -89,22 +67,11 @@ class SettingsActivity : AppCompatActivity() {
         note("DNS requests travel through the tunnel, so your provider does not see them.")
     }
 
-    private fun subAutoSummary(): String =
-        SubAutoUpdate.summary(Store(this).loadSubs(), System.currentTimeMillis(), Prefs.subAutoUpdateHours)
-
     override fun onResume() {
         super.onResume()
-        subAutoSub?.text = subAutoSummary()
-        // keep the summary fresh if an automatic update lands while this screen is open
-        SubUpdater.onChanged = { subAutoSub?.text = subAutoSummary() }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         batterySub?.text = if (pm.isIgnoringBatteryOptimizations(packageName)) "Allowed. Android will not stop the app (recommended)"
         else "Not allowed. Tap to let the app run in the background without Android stopping it"
-    }
-
-    override fun onPause() {
-        SubUpdater.onChanged = null
-        super.onPause()
     }
 
     // ------------------------------------------------------------------ building blocks
@@ -144,11 +111,6 @@ class SettingsActivity : AppCompatActivity() {
         if (onClick != null) { line.isClickable = true; line.setOnClickListener { onClick() } }
         card.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return subTv
-    }
-
-    private fun switchRow(card: LinearLayout, title: String, sub: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-        val sw = SwitchCompat(this).apply { isChecked = get(); setOnCheckedChangeListener { _, v -> set(v) } }
-        row(card, title, sub, sw) { sw.toggle() }
     }
 
     private fun openOrToast(i: Intent) {
