@@ -364,7 +364,7 @@ class MainActivity : AppCompatActivity() {
         val metrics = findViewById<View>(R.id.metricsRow)
         if (connected && System.currentTimeMillis() - tunnelPingAt > 60_000L) {
             tunnelPingAt = System.currentTimeMillis()
-            TunnelPing.measure { if (!isDestroyed) render() }
+            TunnelPing.measure(reason = "the minute while connected") { if (!isDestroyed) render() }
         }
         if (connected) {
             metrics.visibility = View.VISIBLE
@@ -381,8 +381,15 @@ class MainActivity : AppCompatActivity() {
                     else -> "— ms"
                 }
                 setTextColor(getColor(if (real > 0) R.color.ok else R.color.grey))
-                contentDescription = if (real > 0) "round trip through the tunnel, median of ten requests"
+                contentDescription = if (real > 0) "round trip through the tunnel, median of ten requests. Tap to measure again"
                                       else "measuring through the tunnel"
+                setOnClickListener {
+                    if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) {
+                        toast("Measuring through the tunnel...")
+                        tunnelPingAt = System.currentTimeMillis()
+                        TunnelPing.measure(reason = "tapped on the card") { if (!isDestroyed) render() }
+                    }
+                }
             }
         } else metrics.visibility = View.GONE
         if (tab == 2) renderDiagHeader(s)
@@ -1033,6 +1040,38 @@ class MainActivity : AppCompatActivity() {
             row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(row)
         }
+        // the honest number with its evidence: the median, how many of the ten answered, and the samples
+        box.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
+                marginStart = dp(16); marginEnd = dp(16)
+            })
+        val pingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+        }
+        val pingTitle = TextView(this).apply {
+            text = "Round trip through the tunnel"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.white))
+        }
+        val pingBody = TextView(this).apply {
+            text = TunnelPing.summary() + "\nTen requests to www.gstatic.com through 127.0.0.1:10808. Tap to measure now"
+            textSize = 12f
+            setTextColor(getColor(if (TunnelPing.medianMs > 0) R.color.ok else R.color.grey))
+            setPadding(0, dp(2), 0, 0)
+            setOnClickListener {
+                if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) {
+                    toast("Measuring through the tunnel...")
+                    TunnelPing.measure(reason = "tapped in diagnostics") { if (!isDestroyed) renderDiag() }
+                } else {
+                    toast("Connect first: this number only exists inside the tunnel")
+                }
+            }
+        }
+        pingRow.addView(pingTitle)
+        pingRow.addView(pingBody)
+        box.addView(pingRow)
         val verdict = if (diagForId == s?.id) diagVerdict else null
         val vbox = findViewById<View>(R.id.verdictBox)
         if (verdict == null) vbox.visibility = View.GONE else {
