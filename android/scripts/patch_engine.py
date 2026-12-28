@@ -8,6 +8,7 @@ def sub(f, a, b):
     open(p, "w", encoding="utf-8").write(s.replace(a, b))
 
 T = "core/Tun2SocksExecutor.java"
+C = "utils/V2rayConstants.java"
 S = "services/V2rayVPNService.java"
 # report tun2socks dying on its own (it used to stay "connected" with no traffic)
 sub(T, "    private Process tun2SocksProcess;\n", "    private Process tun2SocksProcess;\n    private volatile boolean stopping;\n")
@@ -34,10 +35,13 @@ sub(T, "Process own = tun2SocksProcess;", "Process own = started;")
 print("engine patched")
 
 # ---- throughput
-# The tun MTU was the Ethernet default. A mobile path is not Ethernet: 1400 is what the outer
-# connection carries comfortably, and it keeps a UDP datagram (QUIC, DNS) from being split or dropped
-# on the way. Both the interface and tun2socks have to agree on it.
-sub(S, "builder.setMtu(1500);", "builder.setMtu(1400);")
-sub(T, '"--tunmtu", "1500",', '"--tunmtu", "1400",')
+# The tun MTU was the Ethernet default. A mobile path is not Ethernet: 1280 is what the outer connection
+# carries comfortably, and it keeps a UDP datagram (QUIC, DNS) from being split or dropped on the way.
+# Both the interface and tun2socks have to agree on it, and the app overrides the default from its own
+# MTU setting (V2rayConstants.tunMtu) before the tunnel starts.
+sub(C, "public class V2rayConstants {\n",
+    "public class V2rayConstants {\n    // set by the app from its own MTU setting, read by the tun builder and by tun2socks\n    public static volatile int tunMtu = 1280;\n")
+sub(S, "builder.setMtu(1500);", "builder.setMtu(dev.dev7.lib.v2ray.utils.V2rayConstants.tunMtu);")
+sub(T, '"--tunmtu", "1500",', '"--tunmtu", String.valueOf(dev.dev7.lib.v2ray.utils.V2rayConstants.tunMtu),')
 # the relay refused every UDP flow past the 255th (badvpn's default) and QUIC opens one per connection
 sub(T, '"--enable-udprelay",', '"--enable-udprelay", "--udprelay-max-connections", "512",')
