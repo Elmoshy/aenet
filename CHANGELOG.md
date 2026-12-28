@@ -1,6 +1,15 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.1]
+### Fixed
+- Android: pressing Connect could do nothing at all and leave the screen on "Connecting..." for ever. Xray 26 removed the nested outbound settings (`settings.vnext`, `settings.servers`): the address and the port sit flat inside `settings` now. The engine module still looked for the nested form, could not read the address, refused the whole config, and `V2rayController.startV2ray` returned without starting a service. `android/scripts/patch_core.py` now patches `Utilities.refillV2rayConfig` to read the flat settings (keeping the old shapes as a fallback) and to leave the config usable when no address can be read.
+- Android: a start that never reports CONNECTED is no longer waited on for ever. After 25 seconds the card goes back to Disconnected and shows the tail of the core log, so the next tap is a fresh attempt instead of a stuck Cancel.
+
+### Changed
+- Android: the connection area is a floating card over the server list instead of a fixed panel above it. It shows the state (Disconnected / Connecting... / Connected), the selected server and the connect button on one line, with download, upload, duration and ping under it while connected, and the list scrolls under the card.
+- Android: Settings lives only in the bottom bar; the drawer no longer repeats it.
+
 ## [2.1.3]
 ### Fixed
 - Android: the app could reconnect over and over and cut the connection each time. One drop could queue two recoveries and every recovery restarts the tunnel, and a start that took longer than 12 seconds was started a second time while the first one was still connecting. The guard now runs one recovery at a time, keeps at least 20 seconds between them, backs off exponentially after a failed attempt (15s doubling to 5 minutes), ignores probes during the first 20 seconds after a connect, and never stops a tunnel that is still starting. A user stop cancels any queued recovery.
