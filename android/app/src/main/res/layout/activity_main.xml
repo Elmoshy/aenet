@@ -58,7 +58,7 @@
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="measure the handshake of every server"
+            android:contentDescription="measure every server through its own core"
             android:src="@drawable/ic_refresh" />
 
         <ImageButton
@@ -175,7 +175,7 @@
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp">
                     <TextView android:id="@+id/chipProtocol" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_panel" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="All protocols ▾" android:textColor="@color/white" android:textSize="13sp" />
-                    <TextView android:id="@+id/chipSort" android:layout_width="wrap_content" android:layout_height="36dp" android:background="@drawable/bg_panel" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="Sort by handshake" android:textColor="@color/white" android:textSize="13sp" />
+                    <TextView android:id="@+id/chipSort" android:layout_width="wrap_content" android:layout_height="36dp" android:background="@drawable/bg_panel" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="Sort by ping" android:textColor="@color/white" android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
