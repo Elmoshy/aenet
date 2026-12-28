@@ -20,4 +20,9 @@ fi
 python3 scripts/patch_engine.py
 echo "engine ref: $REF" | tee engine-version.txt
 echo "engine commit: $SHA" | tee -a engine-version.txt
+# the core inside that module is replaced by the one the Core workflow builds from ./core
+if [ -f core/go.mod ]; then
+  XRAY="$(grep -m1 'github.com/xtls/xray-core ' core/go.mod | awk '{print $2}')"
+  echo "xray core (android/core): ${XRAY:-unknown}" | tee -a engine-version.txt
+fi
 ls -la v2ray/libs || true
