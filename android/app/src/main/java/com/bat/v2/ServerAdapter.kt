@@ -76,11 +76,13 @@ class ServerAdapter(
 
         val p = pings[s.id]
         when {
-            p == null -> { h.ping.text = "- ms"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
+            p == null -> { h.ping.text = "- hs"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             p > 0 -> {
-                // a successful ping is always green, however slow; only failure is red
-                h.ping.text = "$p ms"
-                h.ping.setTextColor(ctx.getColor(R.color.ok))
+                // this is a TCP handshake with whatever answers the server's host, not a round trip to the
+                // machine: the name says so and the colour keeps it apart from the real number on the card
+                h.ping.text = "$p hs"
+                h.ping.setTextColor(ctx.getColor(R.color.grey))
+                h.ping.contentDescription = "handshake time, not a round trip through the tunnel"
             }
             p == -2L -> { h.ping.text = "···"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             else -> {

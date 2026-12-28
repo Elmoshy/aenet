@@ -362,24 +362,27 @@ class MainActivity : AppCompatActivity() {
             else -> ServerBadge.displayName(s.name) + " · " + s.protocol.uppercase() + " · " + s.network + "/" + s.security
         }
         val metrics = findViewById<View>(R.id.metricsRow)
+        if (connected && System.currentTimeMillis() - tunnelPingAt > 60_000L) {
+            tunnelPingAt = System.currentTimeMillis()
+            TunnelPing.measure { if (!isDestroyed) render() }
+        }
         if (connected) {
             metrics.visibility = View.VISIBLE
             findViewById<TextView>(R.id.tvDown).text = "↓ " + Guard.down.ifBlank { "—" }
             findViewById<TextView>(R.id.tvUp).text = "↑ " + Guard.up.ifBlank { "—" }
             findViewById<TextView>(R.id.tvDuration).text = Guard.duration.ifBlank { "—" }
             findViewById<TextView>(R.id.tvPingMetric).apply {
-                // a failed measurement says why instead of a bare "- ms", which read like "never tried"
+                // the card carries the honest number: a request through the tunnel, to the far end and back.
+                // The TCP handshake the list shows is a different measurement and lives in the rows.
+                val real = TunnelPing.medianMs
                 text = when {
-                    p != null && p > 0 -> "$p ms"
-                    p == -2L -> "···"
-                    p != null -> (s?.let { Guard.pingErrors[it.id] }) ?: "fail"
-                    else -> "- ms"
+                    real > 0 -> "$real ms"
+                    real == -2L -> "···"
+                    else -> "— ms"
                 }
-                setTextColor(getColor(when {
-                    p != null && p > 0 -> R.color.ok
-                    p != null && p != -2L -> R.color.err
-                    else -> R.color.grey
-                }))
+                setTextColor(getColor(if (real > 0) R.color.ok else R.color.grey))
+                contentDescription = if (real > 0) "round trip through the tunnel, median of ten requests"
+                                      else "measuring through the tunnel"
             }
         } else metrics.visibility = View.GONE
         if (tab == 2) renderDiagHeader(s)
@@ -514,6 +517,8 @@ class MainActivity : AppCompatActivity() {
         showError(null)
         Guard.userStopped = false
         connecting = true
+        TunnelPing.reset()
+        tunnelPingAt = 0L
         val attempt = ++connectAttempt
         render()
         pool.execute {
@@ -551,6 +556,8 @@ class MainActivity : AppCompatActivity() {
     private var connectBestAfterPing = false
     /** the one-tap button is mid-sequence (disconnect, measure, connect) */
     private var devilBusy = false
+    /** when the tunnel round trip was last measured, so it runs once a minute and not once a second */
+    private var tunnelPingAt = 0L
 
     /**
      * A start that never reports CONNECTED used to leave the screen on "Connecting..." for ever: the
@@ -1427,7 +1434,7 @@ class MainActivity : AppCompatActivity() {
         var c = settingsSection(root, "Connection")
         settingsRow(c, "Best connection", "Ping every server and connect to the fastest") { connectBest() }
         settingsRow(c, "Recent connections", "Reconnect to a server you used lately") { showRecent() }
-        settingsRow(c, "Ping all", "Measure every server and sort by speed") { pingAll() }
+        settingsRow(c, "Handshake all", "TCP connect time to every server, fastest first. Not a round trip through the tunnel") { pingAll() }
         settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
             { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
         settingsSwitch(c, "Block QUIC", "Send UDP 443 to the block outbound so browsers and video apps use TCP. The tunnel's UDP relay is the slowest part of the path; turn this off if an app that needs QUIC misbehaves. Applies at the next connect",
