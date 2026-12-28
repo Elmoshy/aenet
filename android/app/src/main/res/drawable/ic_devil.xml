@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one-tap button: disconnect, measure every server, connect the fastest. Line art on purpose
+     (white strokes, no fill) so it reads as an icon and not as an emoji. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- horns -->
+    <path
+        android:pathData="M8.6,7.6 C8.2,5.6 7.2,4.2 5.6,3.4 C6.1,5.2 6.4,6.6 6.6,7.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15.4,7.6 C15.8,5.6 16.8,4.2 18.4,3.4 C17.9,5.2 17.6,6.6 17.4,7.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- head -->
+    <path
+        android:pathData="M6.1,12.6 A5.9,5.9 0 1,1 17.9,12.6 A5.9,5.9 0 1,1 6.1,12.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+
+    <!-- eyes -->
+    <path
+        android:pathData="M9.4,11.3 A0.9,0.9 0 1,1 11.2,11.3 A0.9,0.9 0 1,1 9.4,11.3"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M12.8,11.3 A0.9,0.9 0 1,1 14.6,11.3 A0.9,0.9 0 1,1 12.8,11.3"
+        android:fillColor="#FFFFFF" />
+
+    <!-- smile -->
+    <path
+        android:pathData="M9.2,14.6 C10.2,16.2 13.8,16.2 14.8,14.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+</vector>
