@@ -55,8 +55,12 @@ class ReconnectPolicyTest {
     }
 
     @Test
-    fun itTakesThreeFailuresBeforeTheTunnelIsTreatedAsDead() {
-        assertEquals(3, ReconnectPolicy.FAILURES_TO_RECOVER)
+    fun oneFailedProbeIsRecheckedAndOnlyTheSecondCounts() {
+        // the Windows build acts on the first failure; one re-check keeps a starved probe from tearing
+        // down a tunnel that is fine, and two failures still land in about thirty seconds, not minutes
+        assertEquals(2, ReconnectPolicy.FAILURES_TO_RECOVER)
+        assertEquals(5_000L, ReconnectPolicy.RECHECK_MS)
+        assertTrue(ReconnectPolicy.RECHECK_MS < ReconnectPolicy.PROBE_EVERY_MS)
     }
 
     @Test
