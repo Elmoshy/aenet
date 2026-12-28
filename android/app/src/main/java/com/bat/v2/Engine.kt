@@ -104,16 +104,40 @@ object Engine {
     fun buildConfig(s0: Server): String {
         val s = withGlobalInsecure(s0).let { if (Prefs.fragment) it.copy(fragment = true) else it }
         var cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
-            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
+            logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
+            Prefs.blockQuic)
         if (Prefs.mux && s.flow.isBlank()) cfg = withMux(cfg)
         return cfg
     }
 
+    /**
+     * Multiplexing for the proxy outbound.
+     *
+     * Without it every request the phone makes is its own TCP + TLS + WebSocket connection to the
+     * server: one page that opens thirty connections and asks fifteen DNS questions pays a full
+     * handshake for each of them. With it those streams share a few connections instead.
+     *
+     * The current core removed the old outbound-level "mux" object (it logs "the legacy mux setting is
+     * ignored" and does nothing), and it only carries multiplex on VLESS and VMess: the setting lives
+     * inside "settings.multiplex" as maxInnerConns / xudpMaxInnerConns. xudpProxyUDP443 stays "reject"
+     * because QUIC is sent to the block outbound anyway.
+     */
     @Suppress("UNCHECKED_CAST")
     private fun withMux(cfg: String): String {
         val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
-        root["outbounds"] = (root["outbounds"] as List<Map<String, Any?>>).map {
-            if (it["tag"] == "proxy") it + ("mux" to mapOf("enabled" to true, "concurrency" to 8)) else it
+        val outs = (root["outbounds"] as? List<Map<String, Any?>>) ?: return cfg
+        root["outbounds"] = outs.map { o ->
+            val proto = (o["protocol"] as? String) ?: ""
+            if (o["tag"] != "proxy" || (proto != "vless" && proto != "vmess")) o
+            else {
+                val settings = ((o["settings"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+                settings["multiplex"] = linkedMapOf<String, Any?>(
+                    "maxInnerConns" to 8,
+                    "xudpMaxInnerConns" to 8,
+                    "xudpProxyUDP443" to "reject"
+                )
+                o + ("settings" to settings)
+            }
         }
         return Json.write(root)
     }
@@ -197,6 +221,21 @@ object Engine {
     }
 
     /**
+     * Read the certificate this server presents and return it with that certificate pinned, or null when
+     * there is nothing to change. The background pinner calls this after a subscription update; a ping
+     * never does, because a ping must not rewrite servers.json.
+     */
+    fun pinNow(s: Server): Server? {
+        val info = CertFetcher.inspect(resolveIp(s.address) ?: s.address, s.port, s.sni.ifBlank { s.address })
+        val hash = info.sha256
+        if (hash.isBlank() || hash == s.pin) return null
+        val why = if (info.expired) "expired" else if (!info.nameMatches) "does not match the SNI" else if (!info.trusted) "not trusted" else "fine"
+        AppLog.add("${s.name}: certificate $why, pinning ${hash.take(12)}")
+        // autoPin: a certificate the server renews later is taken again instead of failing the connection
+        return s.copy(pin = hash, autoPin = true)
+    }
+
+    /**
      * Test the server and, if only the certificate is the problem, pin the certificate it presents and
      * test again. No dialogs, and no store writes: [Prepared.pinned] tells the caller to save the server.
      * Throws only for config errors. Call off the main thread.
@@ -266,7 +305,8 @@ object Engine {
         fun cfg(server: Server): String {
             val g = withGlobalInsecure(server)
             return ConfigFactory.full(g, template(), resolveIp(g.address),
-                logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
+                logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
+                Prefs.blockQuic)
         }
 
         val d = try {
