@@ -226,7 +226,8 @@ object Engine {
      * cancel() cannot interrupt the native call, so an overrun test keeps running inside the core. Its slot
      * is released only when the call really returns, which keeps the native work bounded at TEST_THREADS.
      */
-    private const val TEST_THREADS = 3
+    /** NetMod's rule: three tests per core, so a phone with eight cores runs twenty-four at once */
+    private val TEST_THREADS = (Runtime.getRuntime().availableProcessors() * 3).coerceAtLeast(3)
     private val testPool = Executors.newFixedThreadPool(TEST_THREADS)
     private val inFlight = AtomicInteger(0)
 
@@ -250,7 +251,11 @@ object Engine {
      * here touches the tunnel that is running: the inbounds are moved to free ports first, so a test
      * never fights the live socks port.
      */
-    fun realDelay(s: Server, budgetMs: Long = 9_000L): Long {
+    /** NetMod's budget: one request, five seconds, no second attempt */
+    private const val REAL_DELAY_BUDGET_MS = 5_000L
+    private const val REAL_DELAY_URL = "https://cp.cloudflare.com/generate_204"
+
+    fun realDelay(s: Server, budgetMs: Long = REAL_DELAY_BUDGET_MS): Long {
         val base = buildConfig(s)
         val root = (Json.parse(base) as? Map<String, Any?>)?.toMutableMap()
             ?: throw IllegalStateException("the config could not be read")
@@ -261,12 +266,12 @@ object Engine {
             m
         }
         if (inbounds != null) root["inbounds"] = inbounds
-        return measure(Json.write(root), budgetMs = budgetMs, urls = 3)
+        return measure(Json.write(root), budgetMs = budgetMs, urls = listOf(REAL_DELAY_URL))
     }
 
-    /** Real delay through the proxy in ms. All test urls share one 5 second budget. */
+    /** Real delay through the proxy in ms. All test urls share one budget. */
     @Suppress("UNCHECKED_CAST")
-    private fun measure(cfg: String, budgetMs: Long = TEST_TIMEOUT_MS, urls: Int = 3): Long {
+    private fun measure(cfg: String, budgetMs: Long = TEST_TIMEOUT_MS, urls: List<String> = TEST_URLS): Long {
         val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
         root.remove("routing"); root.remove("dns")
         root["routing"] = mapOf("domainStrategy" to "IPIfNonMatch")
@@ -274,7 +279,7 @@ object Engine {
         val json = Json.write(root)
         var last: Exception = IllegalStateException("no response")
         val end = System.currentTimeMillis() + budgetMs
-        for (u in TEST_URLS.take(urls)) {
+        for (u in urls) {
             val left = end - System.currentTimeMillis()
             if (left <= 0) break
             try {

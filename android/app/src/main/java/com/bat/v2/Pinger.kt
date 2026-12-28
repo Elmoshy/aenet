@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
  * comes back later already shows it.
  */
 object Pinger {
-    /** bounded on purpose: every measurement brings up its own core, so three at a time is the ceiling */
-    private const val PARALLEL = 3
+    /** NetMod's ceiling: three tests per core */
+    private val PARALLEL = (Runtime.getRuntime().availableProcessors() * 3).coerceAtLeast(3)
     private val pool = Executors.newFixedThreadPool(PARALLEL)
     private val ids = Collections.synchronizedSet(mutableSetOf<String>())
     private val main = Handler(Looper.getMainLooper())
@@ -28,6 +28,18 @@ object Pinger {
     fun isPinging(id: String): Boolean = ids.contains(id)
 
     /** false when this server is already being measured */
+    /** NetMod's vocabulary: timeout, invalid, error — nothing else reaches the row */
+    private fun wordFor(err: String?): String {
+        val m = (err ?: "").lowercase()
+        return when {
+            m.contains("timeout") || m.contains("timed out") -> "timeout"
+            m.contains("invalid") || m.contains("unsupported") || m.contains("unknown") ||
+                m.contains("config") || m.contains("json") || m.contains("missing") ||
+                m.contains("parse") -> "invalid"
+            else -> "error"
+        }
+    }
+
     fun ping(s: Server): Boolean {
         if (!ids.add(s.id)) return false
         Guard.pings[s.id] = -2L
@@ -45,8 +57,10 @@ object Pinger {
                 Guard.pings[s.id] = d
                 if (err == null) Guard.pingErrors.remove(s.id)
                 else {
-                    Guard.pingErrors[s.id] = com.bat.v2.core.FailReason.short(err)
-                    AppLog.add("real delay " + s.name + ": " + (err ?: "failed"))
+                    // NetMod's three words, so the row says what happened instead of a bare "fail"
+                    val word = wordFor(err)
+                    Guard.pingErrors[s.id] = word
+                    AppLog.add("real delay " + s.name + ": " + word + " (" + err + ")")
                 }
                 ids.remove(s.id)
                 val cb = onUpdate

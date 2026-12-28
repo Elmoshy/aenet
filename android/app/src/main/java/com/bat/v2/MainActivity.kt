@@ -473,25 +473,6 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
         }
-        autoPingIfNeeded()
-    }
-
-    /** the server set already measured on this screen, so a redraw does not restart the pings */
-    private var autoPingedSet = ""
-
-    /**
-     * The list used to sit on "- ms" until the user found the ping button: nothing measured the servers
-     * when the list loaded, so every row showed no number even while connected. Measure the servers that
-     * have no result yet, once per server set, without moving the list or showing an error.
-     */
-    private fun autoPingIfNeeded() {
-        if (servers.isEmpty()) return
-        val sig = servers.joinToString(",") { it.id }
-        if (sig == autoPingedSet) return
-        autoPingedSet = sig
-        // each measurement brings up a core of its own, so a load starts a few and leaves the rest for
-        // the ping button instead of starting twenty cores on a phone
-        servers.toList().filter { Guard.pings[it.id] == null }.take(6).forEach { Pinger.ping(it) }
     }
 
     private fun showError(msg: String?) {
@@ -525,6 +506,7 @@ class MainActivity : AppCompatActivity() {
         val s = selected() ?: run { toast("Add a server first"); return }
         showError(null)
         Guard.userStopped = false
+        Guard.resetCompat()
         connecting = true
         TunnelPing.reset()
         tunnelPingAt = 0L
@@ -747,10 +729,12 @@ class MainActivity : AppCompatActivity() {
             store.selectedId = effectiveSelectedId
         fun tier(s: Server): Int {
             val p = Guard.pings[s.id]
-            return when {
-                p != null && p > 0 -> 0          // measured ok
-                p == null || p == -2L -> 1       // not measured yet / measuring
-                else -> 2                        // failed
+            if (p != null && p > 0) return 0                 // measured ok
+            if (p == null || p == -2L) return 4              // not measured yet / measuring
+            return when (Guard.pingErrors[s.id]) {           // NetMod's order after the numbers
+                "timeout" -> 1
+                "invalid" -> 2
+                else -> 3
             }
         }
         val before = servers.map { it.id }

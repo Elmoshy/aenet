@@ -176,9 +176,9 @@ object Guard {
         if (recovering || startInFlight) return
         // right after a connect the change is the VPN interface itself coming up, not a real drop
         if (System.currentTimeMillis() - connectedAt < GRACE_MS) return
-        AppLog.add("network changed, checking the tunnel")
-        failures = 0              // the new network gets the full set of chances
-        scheduleCheck(2500, "network changed")
+        // the Windows build has no network handler at all: it lets the next scheduled probe decide, so a
+        // Wi-Fi to mobile switch never tears down a tunnel that is about to work again on its own
+        AppLog.add("network changed, waiting for the next check")
     }
 
     /** one pending health check at a time: a newer request replaces the older one */
@@ -263,7 +263,8 @@ object Guard {
         } else {
             failures++; health = -1
             AppLog.add("health check failed ($reason) #$failures")
-            if (failures >= FAILURES_TO_RECOVER) recover(reason) else scheduleCheck(6000, "retry")
+            if (failures >= FAILURES_TO_RECOVER) recover(reason)
+            else scheduleCheck(ReconnectPolicy.RECHECK_MS, "recheck after one failed probe")
         }
         onChange?.invoke()
     }
@@ -364,8 +365,23 @@ object Guard {
     private enum class StartResult { CONNECTED, STARTED_NOT_CONNECTED, NOT_STARTED }
 
     /** @param requireOk only start when the test passes */
+    /**
+     * The Windows build's compatibility ladder for a TLS server that will not come up: first the same
+     * server with alpn http/1.1 only, then without the uTLS fingerprint. Level 0 is the server as stored.
+     */
+    @Volatile private var compatLevel = 0
+    fun resetCompat() { compatLevel = 0 }
+
+    private fun compatServer(s: Server): Server = when {
+        s.security != "tls" || compatLevel <= 0 -> s
+        compatLevel >= 2 -> s.copy(alpn = "http/1.1", fp = "")
+        else -> s.copy(alpn = "http/1.1")
+    }
+
     private fun tryStart(store: Store, s: Server, requireOk: Boolean): StartResult {
-        val r = try { Engine.prepare(s) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return StartResult.NOT_STARTED }
+        val target = compatServer(s)
+        if (compatLevel > 0) AppLog.add("${s.name}: trying compatible TLS level $compatLevel of 2")
+        val r = try { Engine.prepare(target) } catch (e: Exception) { AppLog.add("${s.name}: ${e.message}"); return StartResult.NOT_STARTED }
         if (r.pinned) store.upsert(r.server)
         pings[r.server.id] = if (r.error == null) r.delay else -1L
         if (requireOk && r.error != null) return StartResult.NOT_STARTED
@@ -375,8 +391,18 @@ object Guard {
             startInFlight = false
             return StartResult.NOT_STARTED
         }
-        return if (waitFor(V2rayConstants.CONNECTION_STATES.CONNECTED, 12_000)) StartResult.CONNECTED
-        else StartResult.STARTED_NOT_CONNECTED
+        return if (waitFor(V2rayConstants.CONNECTION_STATES.CONNECTED, 12_000)) {
+            compatLevel = 0
+            StartResult.CONNECTED
+        } else {
+            // one step up the ladder for the next attempt, so a server that only speaks http/1.1 (or
+            // refuses a uTLS fingerprint) still connects instead of being reported as dead for ever
+            if (s.security == "tls" && compatLevel < 2) {
+                compatLevel++
+                AppLog.add("${s.name}: escalating to compatible TLS level $compatLevel of 2")
+            }
+            StartResult.STARTED_NOT_CONNECTED
+        }
     }
 
     private fun stopAndWait() {

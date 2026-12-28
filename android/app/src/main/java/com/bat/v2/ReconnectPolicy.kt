@@ -11,8 +11,15 @@ object ReconnectPolicy {
     /** a tunnel that just came up gets this long before a failed probe counts against it */
     const val GRACE_MS = 20_000L
 
-    /** consecutive failed probes before the tunnel is considered dead */
-    const val FAILURES_TO_RECOVER = 3
+    /**
+     * A failed probe is re-checked once, five seconds later, and only the second failure counts as a
+     * dead tunnel. The Windows build acts on the first failure; one re-check keeps a starved probe from
+     * tearing down a tunnel that is fine, without the two-to-four minutes three failures used to cost.
+     */
+    const val FAILURES_TO_RECOVER = 2
+
+    /** how long after a failed probe the tunnel is looked at again before it is called dead */
+    const val RECHECK_MS = 5_000L
 
     /** two recoveries closer than this are the same drop seen twice, not two drops */
     const val MIN_GAP_MS = 20_000L
@@ -28,7 +35,7 @@ object ReconnectPolicy {
      * traffic of its own; at 25 s it ran 144 requests an hour on the same path as the user's traffic,
      * and three failures are needed before anything happens, so a slower beat costs little.
      */
-    const val PROBE_EVERY_MS = 45_000L
+    const val PROBE_EVERY_MS = 25_000L
 
     /**
      * How long to wait before a recovery may start, or -1 when it may start now.
