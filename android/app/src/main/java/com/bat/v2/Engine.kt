@@ -99,6 +99,8 @@ object Engine {
             var mbps: Double? = null
             var note = ""
             try {
+                // this goes through the running core's own outbound: same server, same SNI, same TLS
+                AppLog.add("speed test: 10 MB through the proxy path, server " + (Guard.currentId ?: "?"))
                 val url = java.net.URL("https://speed.cloudflare.com/__down?bytes=10000000")
                 val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS,
                     java.net.InetSocketAddress("127.0.0.1", SOCKS_PORT))
@@ -163,6 +165,9 @@ object Engine {
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
             Prefs.blockQuic, legacyCore, Prefs.blockUdpExceptDns)
         if (Prefs.mux && s.flow.isBlank()) cfg = withMux(cfg)
+        val sni = com.bat.v2.core.OutboundBuilder.effectiveSni(s, resolveIp(s.address) != null)
+        AppLog.add("${s.name}: sni " + (if (sni.isBlank()) "none (the link carries no sni or host)" else sni) +
+            " | " + s.protocol + "/" + s.network + "/" + s.security + " | " + (if (legacyCore) "1.x" else "26.x"))
         return cfg
     }
 
