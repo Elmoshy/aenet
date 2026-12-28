@@ -32,3 +32,12 @@ sub(T, "new Scanner(tun2SocksProcess.getInputStream())", "new Scanner(started.ge
 sub(T, "new Scanner(tun2SocksProcess.getErrorStream())", "new Scanner(started.getErrorStream())")
 sub(T, "Process own = tun2SocksProcess;", "Process own = started;")
 print("engine patched")
+
+# ---- throughput
+# The tun MTU was the Ethernet default. A mobile path is not Ethernet: 1400 is what the outer
+# connection carries comfortably, and it keeps a UDP datagram (QUIC, DNS) from being split or dropped
+# on the way. Both the interface and tun2socks have to agree on it.
+sub(S, "builder.setMtu(1500);", "builder.setMtu(1400);")
+sub(T, '"--tunmtu", "1500",', '"--tunmtu", "1400",')
+# the relay refused every UDP flow past the 255th (badvpn's default) and QUIC opens one per connection
+sub(T, '"--enable-udprelay",', '"--enable-udprelay", "--udprelay-max-connections", "512",')
