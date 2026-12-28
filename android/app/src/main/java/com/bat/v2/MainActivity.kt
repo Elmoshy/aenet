@@ -281,7 +281,10 @@ class MainActivity : AppCompatActivity() {
                 canvas.translate(-dx.toFloat(), -dy.toFloat())
                 rv.draw(canvas)
                 img.setImageBitmap(bmp)
-                img.setRenderEffect(RenderEffect.createBlurEffect(16f, 16f, Shader.TileMode.CLAMP))
+                // a small radius on the downscaled copy is already a heavy blur on screen, and it is
+                // cheap; the low alpha keeps the list from showing through as text or icons
+                img.setRenderEffect(RenderEffect.createBlurEffect(12f, 12f, Shader.TileMode.CLAMP))
+                img.alpha = 0.35f
                 img.visibility = View.VISIBLE
                 glassHeight = h
             } catch (e: Throwable) {
