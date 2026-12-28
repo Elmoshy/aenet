@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.net.Uri
 import android.provider.Settings
 import android.app.ProgressDialog
@@ -79,6 +83,9 @@ class MainActivity : AppCompatActivity() {
     private var connectAttempt = 0
 
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    /** the blurred backdrop of the connect card: one capture in flight, and the height it was taken at */
+    private var glassPending = false
+    private var glassHeight = 0
     /** how long a start may stay below CONNECTED before the screen stops waiting for it */
     private val connectTimeoutMs = 25_000L
     private var listSig = Int.MIN_VALUE
@@ -143,6 +150,12 @@ class MainActivity : AppCompatActivity() {
         rv = findViewById(R.id.rv)
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
+        // the card sits on a blurred copy of the list, so that copy is retaken when the list settles
+        rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(view: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_IDLE) applyGlass()
+            }
+        })
 
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<android.widget.EditText>(R.id.etSearch).addTextChangedListener(object : android.text.TextWatcher {
@@ -180,6 +193,8 @@ class MainActivity : AppCompatActivity() {
         refreshList()
         showTab(tab)
         render()
+        // after the first layout pass: the backdrop copy needs the card's measured height
+        findViewById<View>(R.id.connectCard).post { applyGlass() }
         checkForUpdates(manual = false)
     }
 
@@ -195,6 +210,8 @@ class MainActivity : AppCompatActivity() {
         Guard.onChange = { runOnUiThread { render() } }
         // a measurement that finished while another screen was in front lands here
         Pinger.onUpdate = { s, d, err -> onPingDone(s, d, err) }
+        // certificates read in the background after a subscription update land in servers.json
+        PinUpdater.onChanged = { if (!isDestroyed) { reload() } }
         if (!Pinger.pinging()) refreshList()
         // an automatic update may start/finish while this screen is visible
         SubUpdater.onChanged = {
@@ -215,12 +232,64 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         Guard.onChange = null
         Pinger.onUpdate = null
+        PinUpdater.onChanged = null
         SubUpdater.onChanged = null
         super.onPause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- glass card
+    /**
+     * The connect card is translucent, so the rows behind it would otherwise show through it crisply and
+     * it would read as a block lying on the list. On API 31+ a copy of the list, blurred with a
+     * RenderEffect, is put behind the card content; below 31 there is no blur to be had, so the card
+     * swaps to its solid fill instead. The copy is taken when the list settles and when the card changes
+     * height: a still, blurred frame is what glass looks like, and capturing every scrolled frame would
+     * cost more than the effect is worth.
+     */
+    private fun applyGlass() {
+        val card = findViewById<android.widget.FrameLayout>(R.id.connectCard)
+        val img = findViewById<ImageView>(R.id.imgGlassBackdrop)
+        if (Build.VERSION.SDK_INT < 31) {
+            card.setBackgroundResource(R.drawable.bg_card_glass_flat)
+            img.visibility = View.GONE
+            return
+        }
+        card.setBackgroundResource(R.drawable.bg_card_glass)
+        if (card.height <= 0 || card.width <= 0) return
+        if (glassPending) return
+        glassPending = true
+        card.postDelayed({
+            glassPending = false
+            if (isDestroyed || isFinishing) return@postDelayed
+            val w = card.width
+            val h = card.height
+            if (w <= 0 || h <= 0) return@postDelayed
+            try {
+                val rvAt = IntArray(2); rv.getLocationInWindow(rvAt)
+                val cardAt = IntArray(2); card.getLocationInWindow(cardAt)
+                val dx = cardAt[0] - rvAt[0]
+                val dy = cardAt[1] - rvAt[1]
+                val scale = 0.34f
+                val bmp = Bitmap.createBitmap((w * scale).toInt().coerceAtLeast(1),
+                    (h * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.scale(scale, scale)
+                canvas.translate(-dx.toFloat(), -dy.toFloat())
+                rv.draw(canvas)
+                img.setImageBitmap(bmp)
+                img.setRenderEffect(RenderEffect.createBlurEffect(16f, 16f, Shader.TileMode.CLAMP))
+                img.visibility = View.VISIBLE
+                glassHeight = h
+            } catch (e: Throwable) {
+                // a device that refuses the effect keeps the translucent card and no backdrop
+                img.visibility = View.GONE
+                glassHeight = h
+            }
+        }, 80)
     }
 
     // ---------------------------------------------------------------- state
@@ -335,6 +404,8 @@ class MainActivity : AppCompatActivity() {
         val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size * 7 +
             (Guard.currentId?.hashCode() ?: 0) + st.ordinal * 131 + if (Prefs.autoPin) 1 else 0
         if (sig != listSig) { listSig = sig; adapter.notifyDataSetChanged() }
+        val cardH = findViewById<android.widget.FrameLayout>(R.id.connectCard).height
+        if (cardH > 0 && cardH != glassHeight) applyGlass()
     }
 
     // ---------------------------------------------------------------- navigation
@@ -657,22 +728,16 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- more menu
     private fun showMore(anchor: View) {
-        val items = listOf(
-            "Core log", "Apps that bypass the VPN", "Delete all servers", "About", "Check for updates",
-            "Best connection", "Recent connections", "Ping all"
-        )
+        // quick actions on the list only: everything that is a setting lives on the Settings tab
+        val items = listOf("Ping all", "Best connection", "Recent connections", "Delete all servers")
         val m = PopupMenu(this, anchor)
         items.forEachIndexed { i, t -> m.menu.add(0, i, i, t) }
         m.setOnMenuItemClickListener {
             when (it.itemId) {
-                0 -> showLog()
-                1 -> pickBypassApps()
-                2 -> confirmDeleteAll()
-                3 -> showAbout()
-                4 -> checkForUpdates(manual = true)
-                5 -> connectBest()
-                6 -> showRecent()
-                7 -> pingAll()
+                0 -> pingAll()
+                1 -> connectBest()
+                2 -> showRecent()
+                3 -> confirmDeleteAll()
             }
             true
         }
@@ -952,9 +1017,6 @@ class MainActivity : AppCompatActivity() {
         line("What's my IP", 16f) { showMyIp() }
         line("Host to IP", 16f) { askHost() }
         line("Host checker", 16f) { askCheckHost() }
-        line("DNS changer", 16f) { showDnsChanger() }
-        line("Show logs", 16f) { showLog() }
-        line("About", 16f) { showAbout() }
         line("Share app", 16f) {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "https://github.com/Elmoshy/aenet/releases"), "Share"))
@@ -1287,6 +1349,8 @@ class MainActivity : AppCompatActivity() {
         settingsRow(c, "Ping all", "Measure every server and sort by speed") { pingAll() }
         settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
             { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
+        settingsSwitch(c, "Block QUIC", "Send UDP 443 to the block outbound so browsers and video apps use TCP. The tunnel's UDP relay is the slowest part of the path; turn this off if an app that needs QUIC misbehaves. Applies at the next connect",
+            { Prefs.blockQuic }) { Prefs.blockQuic = it }
         settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",
             { Prefs.detailedLog }) { Prefs.detailedLog = it }
 
@@ -1297,6 +1361,10 @@ class MainActivity : AppCompatActivity() {
         settingsSwitch(c, "Pin certificates automatically",
             "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents",
             { Prefs.autoPin }) { Prefs.autoPin = it }
+        settingsSwitch(c, "Fragment", "Split the TLS hello for every server. Reconnect to apply",
+            { Prefs.fragment }) { Prefs.fragment = it }
+        settingsSwitch(c, "Multiplexing", "Let one connection carry many requests, so a page does not pay a handshake per request. Not used with Vision. Reconnect to apply",
+            { Prefs.mux }) { Prefs.mux = it }
 
         c = settingsSection(root, "Keep alive")
         settingsSwitch(c, "Never give up", "Keep restarting and switching servers instead of stopping after a few failures",
@@ -1312,7 +1380,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         c = settingsSection(root, "More")
-        settingsRow(c, "DNS, battery & kill switch",
+        settingsRow(c, "DNS, battery & VPN",
             "DNS ${Prefs.dnsPrimary}" + (if (Prefs.dnsSecondary.isNotEmpty()) " / ${Prefs.dnsSecondary}" else "") +
                 " · battery optimization · always-on VPN") { showSettings() }
         settingsRow(c, "Apps that bypass the VPN", "Chosen apps skip the tunnel") { pickBypassApps() }
