@@ -1,6 +1,16 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.3]
+### Changed
+- Android: the defaults now follow the app that works on the same server (NetMod), so the two paths differ only where we know why. Mux is off, the QUIC block is off, the DNS pair is 1.1.1.1 + 1.0.0.1, and the server's own address is still resolved on the local network before the tunnel is entered, the way NetMod does it.
+- Android: the tunnel MTU is 1280 by default on both the tun interface and tun2socks, down from 1400 and from the Ethernet 1500 before that. A mobile path carries 1280 without splitting or dropping a packet, and the userspace TCP stack behind tun2socks is far more sensitive to a dropped packet than the kernel is.
+- Android: the MTU is a setting now: a slider and a number field, 1200 to 1500, clamped where it is read. Reconnect to apply.
+
+### Added
+- Android: Speed test (proxy path) in Settings. It downloads 10 MB through the running tunnel's SOCKS port with tun2socks out of the way, so a fast number here next to a slow browser puts the limit in the tun2socks layer rather than in the server or the network.
+- Android: Mux and Block QUIC sit on the Settings tab as switches, both off by default, so the next test can turn one on at a time.
+
 ## [2.2.2]
 ### Fixed
 - Android: throughput. The tun interface and tun2socks were both set to an MTU of 1500, the Ethernet default; both are 1400 now, which is what a mobile path carries without splitting or dropping packets. The UDP relay's flow limit went from badvpn's 255 to 512, and QUIC (UDP 443) is sent to the block outbound so browsers and video apps fall back to TCP instead of going through the relay, which is the slowest part of the path. The switch is on the Settings tab and can be turned off.
