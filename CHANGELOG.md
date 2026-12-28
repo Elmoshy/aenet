@@ -1,6 +1,20 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.2]
+### Fixed
+- Android: throughput. The tun interface and tun2socks were both set to an MTU of 1500, the Ethernet default; both are 1400 now, which is what a mobile path carries without splitting or dropping packets. The UDP relay's flow limit went from badvpn's 255 to 512, and QUIC (UDP 443) is sent to the block outbound so browsers and video apps fall back to TCP instead of going through the relay, which is the slowest part of the path. The switch is on the Settings tab and can be turned off.
+- Android: multiplexing is on by default, and written where the current core actually reads it (`settings.multiplex`, `maxInnerConns` 8, `xudpMaxInnerConns` 8). The old outbound-level `mux` object is ignored by this core. Without multiplexing every request and every DNS question was its own TCP + TLS + WebSocket connection to the server, so a page that opens thirty connections paid thirty handshakes.
+- Android: a failed probe no longer restarts a tunnel that is still carrying traffic. A speed test or a large download starves the small probe for as long as it runs, and three starved probes in a row used to tear the tunnel down mid-transfer, which is the "it passes some speed and then cuts" case. Traffic seen in the last 20 seconds now wins over a failed probe.
+- Android: a live tunnel is probed every 45 s instead of 25 s. The probe is one request through the tunnel, so the old beat was 144 requests an hour sharing the path with the user's traffic.
+
+### Added
+- Android: after a subscription update the certificates of the new servers are read in the background, three at a time, and saved as pins. A refreshed list is ready and green without opening each server, and a server whose certificate cannot be read is left exactly as it was.
+
+### Changed
+- Android: the connect card is glass now: rounder corners, smaller, and on API 31+ it sits on a blurred copy of the list behind it; below API 31 it falls back to a solid fill.
+- Android: one home per command. The menu keeps the list actions (ping all, best connection, recent connections, delete all servers); the drawer keeps the network tools (my IP, host to IP, host checker, share app) and no longer repeats the log, About or the DNS changer; the Settings tab keeps every switch, including Fragment and Mux, which used to exist only on the other screen; the DNS/battery/VPN screen keeps only what a switch cannot do.
+
 ## [2.2.1]
 ### Fixed
 - Android: pressing Connect could do nothing at all and leave the screen on "Connecting..." for ever. Xray 26 removed the nested outbound settings (`settings.vnext`, `settings.servers`): the address and the port sit flat inside `settings` now. The engine module still looked for the nested form, could not read the address, refused the whole config, and `V2rayController.startV2ray` returned without starting a service. `android/scripts/patch_core.py` now patches `Utilities.refillV2rayConfig` to read the flat settings (keeping the old shapes as a fallback) and to leave the config usable when no address can be read.
