@@ -1,6 +1,11 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.8]
+### Changed
+- Android: multiplexing is on by default again, in the shape the core in this build reads. Xray 1.x keeps mux on the outbound (`mux.enabled`, concurrency 8, `xudpConcurrency` 8), so requests and the tunnel's DNS share a connection instead of each paying a handshake; 26.x keeps `settings.multiplex`. One connection per server instead of one per request is what the ping and the first seconds of a download feel.
+- Android: a server this core cannot carry says so. `CoreCompat.unsupported` reports xhttp on the 1.x core before the core is asked, so the connect card and the log show the reason instead of a bare failure.
+
 ## [2.2.7]
 ### Added
 - Android: "Block UDP except DNS" on the Settings tab, on in this build. The relay carries the tunnel's own DNS and nothing else: a rule sends UDP port 53 to the proxy and every other UDP flow to the block outbound, so QUIC and whatever else an app opens over UDP cannot starve the relay while TCP carries the real traffic.
