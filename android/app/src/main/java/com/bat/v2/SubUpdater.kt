@@ -35,6 +35,7 @@ object SubUpdater {
     private val pool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var store: Store
+    private lateinit var appContext: Context
     private var started = false
 
     /** ids with an update in flight (manual or automatic) */
@@ -59,6 +60,7 @@ object SubUpdater {
         if (started) return
         started = true
         store = Store(ctx)
+        appContext = ctx.applicationContext
         checkDue()   // app open / process start: update whatever is due, then keep the schedule
     }
 
@@ -134,6 +136,10 @@ object SubUpdater {
                 onChanged?.invoke()
                 onDone(count, errors)
                 reschedule()   // next due moved; a failure stays due, gated by the retry wait
+                // the list that just landed has servers nobody has opened yet: read their certificates
+                // now, a few at a time, so they are ready (and pinned) before the first connect
+                if (count > 0 && ::appContext.isInitialized)
+                    PinUpdater.pinMissing(appContext, store.load())
             }
         }
         return true
