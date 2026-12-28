@@ -159,7 +159,7 @@ object Engine {
         val s = withGlobalInsecure(s0).let { if (Prefs.fragment) it.copy(fragment = true) else it }
         var cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
-            Prefs.blockQuic, legacyCore)
+            Prefs.blockQuic, legacyCore, Prefs.blockUdpExceptDns)
         if (Prefs.mux && s.flow.isBlank() && !legacyCore) cfg = withMux(cfg)
         return cfg
     }
@@ -360,7 +360,7 @@ object Engine {
             val g = withGlobalInsecure(server)
             return ConfigFactory.full(g, template(), resolveIp(g.address),
                 logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
-                Prefs.blockQuic, legacyCore)
+                Prefs.blockQuic, legacyCore, Prefs.blockUdpExceptDns)
         }
 
         val d = try {

@@ -1356,6 +1356,8 @@ class MainActivity : AppCompatActivity() {
         settingsRow(c, "MTU", "Packet size on the tunnel: ${Prefs.mtu}. ${Mtu.MIN}-${Mtu.MAX}; 1280 is the safe default on a mobile network, 1400 or 1500 can be faster on a clean one") { showMtuDialog() }
         settingsSwitch(c, "UDP relay", "Carry UDP (QUIC and the tunnel's DNS) through the SOCKS5 relay. Off drops every UDP flow: no QUIC and no DNS inside the tunnel, TCP only. Reconnect to apply",
             { Prefs.udpRelay }) { Prefs.udpRelay = it }
+        settingsSwitch(c, "Block UDP except DNS", "Keep the UDP relay for the tunnel's own DNS and send every other UDP flow (QUIC and the rest) to the block outbound, so TCP carries the real traffic. Reconnect to apply",
+            { Prefs.blockUdpExceptDns }) { Prefs.blockUdpExceptDns = it }
         settingsSwitch(c, "IPv6", "Carry IPv6 through the tunnel, the way the other apps do. Off means IPv6 is left out of the tunnel: an app that prefers it can then stall. Reconnect to apply",
             { Prefs.ipv6 }) { Prefs.ipv6 = it }
         settingsRow(c, "Speed test (proxy path)", "Download 10 MB through the running tunnel's SOCKS port, without tun2socks. Fast here and slow in a browser means the tun2socks layer is the limit") { proxySpeedTest() }

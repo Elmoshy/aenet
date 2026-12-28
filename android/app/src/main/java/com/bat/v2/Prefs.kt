@@ -86,8 +86,16 @@ object Prefs {
      * TCP keeps working, so a browser that resolves names itself (DoH) still loads pages.
      */
     var udpRelay: Boolean
-        get() = sp().getBoolean("udpRelay", false)
+        get() = sp().getBoolean("udpRelay", true)
         set(v) { sp().edit().putBoolean("udpRelay", v).apply() }
+
+    /**
+     * Send every UDP flow except DNS (port 53) to the block outbound. The relay then carries the
+     * tunnel's own DNS and nothing else, so a browser or an app that opens QUIC cannot starve it.
+     */
+    var blockUdpExceptDns: Boolean
+        get() = sp().getBoolean("blockUdpExceptDns", true)
+        set(v) { sp().edit().putBoolean("blockUdpExceptDns", v).apply() }
 
     /** packages that skip the VPN */
     var bypass: Set<String>
