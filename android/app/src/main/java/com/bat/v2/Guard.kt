@@ -115,8 +115,21 @@ object Guard {
             // the engine library answers "not connected" to delay requests when its own copy of the state is stale
             V2rayConfigs.connectionState = st
         }
-        up = ex.getString(V2rayConstants.SERVICE_UPLOAD_SPEED_BROADCAST_EXTRA) ?: ""
-        down = ex.getString(V2rayConstants.SERVICE_DOWNLOAD_SPEED_BROADCAST_EXTRA) ?: ""
+        // The engine's speed extras stay at "0.0 B/s" on Xray 1.8.23 (its stats query answers 0 for every
+        // outbound), so the card read 0.0 B/s for the whole session. The uid's own socket counters are the
+        // tunnel: the core's server socket belongs to this app. Prefer the engine's number if it ever
+        // arrives, otherwise report what the tunnel actually moved in the last second.
+        if (state == V2rayConstants.CONNECTION_STATES.CONNECTED) {
+            TrafficMeter.sample()
+            val engineDown = ex.getString(V2rayConstants.SERVICE_DOWNLOAD_SPEED_BROADCAST_EXTRA) ?: ""
+            val engineUp = ex.getString(V2rayConstants.SERVICE_UPLOAD_SPEED_BROADCAST_EXTRA) ?: ""
+            down = if (engineDown.isNotBlank() && !engineDown.startsWith("0")) engineDown else TrafficMeter.down()
+            up = if (engineUp.isNotBlank() && !engineUp.startsWith("0")) engineUp else TrafficMeter.up()
+        } else {
+            down = ""
+            up = ""
+            TrafficMeter.reset()
+        }
         // the service reports a formatted speed once a second; a value that changes and is not zero is
         // the only honest sign that the tunnel is carrying the user's traffic right now
         val moving = (down != lastDown && down.isNotBlank() && !down.startsWith("0")) ||
@@ -130,6 +143,7 @@ object Guard {
             startInFlight = false
             connectedAt = System.currentTimeMillis()
             backoffMs = 0
+            TrafficMeter.reset()
             cancelPendingRecover()
             KeepService.start(app)
             scheduleCheck(4000, "after connect")

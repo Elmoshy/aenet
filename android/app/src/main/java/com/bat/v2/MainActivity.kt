@@ -253,46 +253,12 @@ class MainActivity : AppCompatActivity() {
     private fun applyGlass() {
         val card = findViewById<android.widget.FrameLayout>(R.id.connectCard)
         val img = findViewById<ImageView>(R.id.imgGlassBackdrop)
-        if (Build.VERSION.SDK_INT < 31) {
-            card.setBackgroundResource(R.drawable.bg_card_glass_flat)
-            img.visibility = View.GONE
-            return
-        }
+        // The card is opaque now. At 90% plus a blur the server names scrolling underneath still read as
+        // text, which is exactly what the user kept seeing, so nothing is drawn behind the card any more:
+        // no backdrop copy, no blur, no extra layer to composite on every scroll frame.
+        img.visibility = View.GONE
         card.setBackgroundResource(R.drawable.bg_card_glass)
-        if (card.height <= 0 || card.width <= 0) return
-        if (glassPending) return
-        glassPending = true
-        card.postDelayed({
-            glassPending = false
-            if (isDestroyed || isFinishing) return@postDelayed
-            val w = card.width
-            val h = card.height
-            if (w <= 0 || h <= 0) return@postDelayed
-            try {
-                val rvAt = IntArray(2); rv.getLocationInWindow(rvAt)
-                val cardAt = IntArray(2); card.getLocationInWindow(cardAt)
-                val dx = cardAt[0] - rvAt[0]
-                val dy = cardAt[1] - rvAt[1]
-                val scale = 0.34f
-                val bmp = Bitmap.createBitmap((w * scale).toInt().coerceAtLeast(1),
-                    (h * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                canvas.scale(scale, scale)
-                canvas.translate(-dx.toFloat(), -dy.toFloat())
-                rv.draw(canvas)
-                img.setImageBitmap(bmp)
-                // a small radius on the downscaled copy is already a heavy blur on screen, and it is
-                // cheap; the low alpha keeps the list from showing through as text or icons
-                img.setRenderEffect(RenderEffect.createBlurEffect(12f, 12f, Shader.TileMode.CLAMP))
-                img.alpha = 0.35f
-                img.visibility = View.VISIBLE
-                glassHeight = h
-            } catch (e: Throwable) {
-                // a device that refuses the effect keeps the translucent card and no backdrop
-                img.visibility = View.GONE
-                glassHeight = h
-            }
-        }, 80)
+        glassHeight = card.height
     }
 
     // ---------------------------------------------------------------- state
@@ -398,8 +364,18 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvUp).text = "↑ " + Guard.up.ifBlank { "—" }
             findViewById<TextView>(R.id.tvDuration).text = Guard.duration.ifBlank { "—" }
             findViewById<TextView>(R.id.tvPingMetric).apply {
-                text = if (p != null && p > 0) "$p ms" else "- ms"
-                setTextColor(getColor(if (p != null && p > 0) R.color.ok else R.color.grey))
+                // a failed measurement says why instead of a bare "- ms", which read like "never tried"
+                text = when {
+                    p != null && p > 0 -> "$p ms"
+                    p == -2L -> "···"
+                    p != null -> (s?.let { Guard.pingErrors[it.id] }) ?: "fail"
+                    else -> "- ms"
+                }
+                setTextColor(getColor(when {
+                    p != null && p > 0 -> R.color.ok
+                    p != null && p != -2L -> R.color.err
+                    else -> R.color.grey
+                }))
             }
         } else metrics.visibility = View.GONE
         if (tab == 2) renderDiagHeader(s)
@@ -483,6 +459,23 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
         }
+        autoPingIfNeeded()
+    }
+
+    /** the server set already measured on this screen, so a redraw does not restart the pings */
+    private var autoPingedSet = ""
+
+    /**
+     * The list used to sit on "- ms" until the user found the ping button: nothing measured the servers
+     * when the list loaded, so every row showed no number even while connected. Measure the servers that
+     * have no result yet, once per server set, without moving the list or showing an error.
+     */
+    private fun autoPingIfNeeded() {
+        if (servers.isEmpty()) return
+        val sig = servers.joinToString(",") { it.id }
+        if (sig == autoPingedSet) return
+        autoPingedSet = sig
+        servers.toList().forEach { s -> if (Guard.pings[s.id] == null) Pinger.ping(s) }
     }
 
     private fun showError(msg: String?) {
