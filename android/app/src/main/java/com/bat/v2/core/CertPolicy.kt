@@ -4,10 +4,8 @@ package com.bat.v2.core
  * One rule for every path that talks to the core (connect, test, ping): a certificate is pinned only
  * when the server has no usable pin yet.
  *
- * A pin from an older build is a hex hash of the leaf certificate. The core only understands the
- * base64 hash of the chain, so such a value is no pin at all: [OutboundBuilder.normalizePin] drops it
- * and this policy then asks for a fresh pin instead of treating the stale value as "already pinned"
- * and letting the connection fail on the certificate check.
+ * A pin from an older build is the base64 chain hash, which the current core does not know:
+ * [OutboundBuilder.normalizePin] drops it and this policy asks for a fresh one.
  */
 object CertPolicy {
 

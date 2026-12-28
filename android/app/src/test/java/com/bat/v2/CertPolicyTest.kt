@@ -22,20 +22,20 @@ class CertPolicyTest {
             security = security, sni = "www.speedtest.com", pin = pin, insecure = insecure, autoPin = autoPin)
 
     @Test
-    fun anOldHexPinIsNotAUsablePin() {
-        assertFalse(CertPolicy.hasUsablePin(server(pin = hexPin)))
-        assertTrue(OutboundBuilder.normalizePin(hexPin).isEmpty())
+    fun anOldChainPinIsNotAUsablePin() {
+        assertFalse(CertPolicy.hasUsablePin(server(pin = chainPin)))
+        assertTrue(OutboundBuilder.normalizePin(chainPin).isEmpty())
     }
 
     @Test
-    fun aChainPinIsUsable() {
-        assertTrue(CertPolicy.hasUsablePin(server(pin = chainPin)))
+    fun aCertificateHashIsUsable() {
+        assertTrue(CertPolicy.hasUsablePin(server(pin = hexPin)))
     }
 
     @Test
     fun aStaleHexPinDoesNotBlockThePrePin() {
         // the case that used to fail: stored hex pin, server imported before allowInsecure existed
-        assertTrue(CertPolicy.shouldPin(server(pin = hexPin, insecure = false), autoPinEnabled = true))
+        assertTrue(CertPolicy.shouldPin(server(pin = chainPin, insecure = false), autoPinEnabled = true))
     }
 
     @Test
@@ -46,7 +46,7 @@ class CertPolicyTest {
 
     @Test
     fun aServerWithAUsablePinIsNotPinnedAgain() {
-        assertFalse(CertPolicy.shouldPin(server(pin = chainPin), autoPinEnabled = true))
+        assertFalse(CertPolicy.shouldPin(server(pin = hexPin), autoPinEnabled = true))
     }
 
     @Test

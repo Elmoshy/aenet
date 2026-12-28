@@ -6,26 +6,15 @@ object OutboundBuilder {
     fun build(s: Server, ip: String? = null): Map<String, Any?> {
         val addr = ip ?: s.address
         val settings: Map<String, Any?> = when (s.protocol) {
-            "vless" -> mapOf("vnext" to listOf(mapOf(
-                "address" to addr, "port" to s.port,
-                "users" to listOf(linkedMapOf<String, Any?>(
-                    "id" to s.secret, "encryption" to s.encryption.ifBlank { "none" }, "level" to 8
-                ).also { if (s.flow.isNotBlank()) it["flow"] = s.flow })
-            )))
-            "vmess" -> mapOf("vnext" to listOf(mapOf(
-                "address" to addr, "port" to s.port,
-                "users" to listOf(mapOf(
-                    "id" to s.secret, "alterId" to s.alterId,
-                    "security" to s.method.ifBlank { "auto" }, "level" to 8
-                ))
-            )))
-            "trojan" -> mapOf("servers" to listOf(mapOf(
-                "address" to addr, "port" to s.port, "password" to s.secret, "level" to 8
-            )))
-            "ss" -> mapOf("servers" to listOf(mapOf(
-                "address" to addr, "port" to s.port, "method" to s.method,
-                "password" to s.secret, "level" to 8
-            )))
+            "vless" -> linkedMapOf<String, Any?>(
+                "address" to addr, "port" to s.port, "id" to s.secret,
+                "encryption" to s.encryption.ifBlank { "none" }, "level" to 8
+            ).also { if (s.flow.isNotBlank()) it["flow"] = s.flow }
+            "vmess" -> mapOf("address" to addr, "port" to s.port, "id" to s.secret,
+                "security" to s.method.ifBlank { "auto" }, "level" to 8)
+            "trojan" -> mapOf("address" to addr, "port" to s.port, "password" to s.secret, "level" to 8)
+            "ss" -> mapOf("address" to addr, "port" to s.port, "method" to s.method,
+                "password" to s.secret, "level" to 8)
             else -> throw IllegalArgumentException("unsupported protocol '${s.protocol}'")
         }
         return linkedMapOf(
@@ -52,10 +41,11 @@ object OutboundBuilder {
     fun normalizePin(p: String): String =
         p.split(',', ' ', '\n', '\t')
             .map { it.trim() }
-            .filter { CHAIN_HASH.matches(it) }
+            .map { it.replace(":", "").lowercase() }
+            .filter { CERT_HASH.matches(it) }
             .joinToString(",")
 
-    private val CHAIN_HASH = Regex("^[A-Za-z0-9+/]{43}=$")
+    private val CERT_HASH = Regex("^[0-9a-f]{64}$")
 
     private fun stream(s: Server, dialedByIp: Boolean): Map<String, Any?> {
         // when we dial an IP the name must still be sent as SNI / Host
@@ -92,11 +82,11 @@ object OutboundBuilder {
                 (s.sni.ifBlank { fallbackName }).let { n -> if (n.isNotBlank()) t["serverName"] = n }
                 if (s.fp.isNotBlank()) t["fingerprint"] = s.fp
                 if (s.alpn.isNotBlank()) t["alpn"] = s.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                // Xray 1.8.23 (the Android core) still honours allowInsecure; the pin is the real identity
-                // check and only runs when the normal chain check is skipped, so both go together.
+                // allowInsecure no longer exists in the core: a certificate that fails the normal
+                // check is accepted only when its sha256 is pinned
                 val pin = normalizePin(s.pin)
-                if (s.insecure || pin.isNotEmpty()) t["allowInsecure"] = true
-                if (pin.isNotEmpty()) t["pinnedPeerCertificateChainSha256"] = pin.split(',')
+                if (pin.isNotEmpty()) t["pinnedPeerCertSha256"] = pin
+                if (s.vcn.isNotBlank()) t["verifyPeerCertByName"] = s.vcn
                 m["tlsSettings"] = t
             }
             "reality" -> {

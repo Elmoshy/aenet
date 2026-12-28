@@ -18,11 +18,10 @@ else
   echo "WARNING: could not find the libv2ray line in v2ray/build.gradle, patch it to api(...) by hand" >&2
 fi
 python3 scripts/patch_engine.py
+# Xray core v26.12.22 (2dust/AndroidLibXrayLite), checksum pinned
+curl -fsSL -o v2ray/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
+echo "6dd2e2a0d7a07713790b96109020667594db920153c5a0e924a7dbfa166330e0  v2ray/libs/libv2ray.aar" | sha256sum -c -
+python3 scripts/patch_core.py
 echo "engine ref: $REF" | tee engine-version.txt
 echo "engine commit: $SHA" | tee -a engine-version.txt
-# the core inside that module is replaced by the one the Core workflow builds from ./core
-if [ -f core/go.mod ]; then
-  XRAY="$(grep -m1 'github.com/xtls/xray-core ' core/go.mod | awk '{print $2}')"
-  echo "xray core (android/core): ${XRAY:-unknown}" | tee -a engine-version.txt
-fi
 ls -la v2ray/libs || true

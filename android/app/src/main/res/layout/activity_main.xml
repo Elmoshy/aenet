@@ -11,9 +11,11 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="20dp"
+        android:paddingStart="8dp"
         android:paddingTop="8dp"
         android:paddingEnd="8dp">
+
+        <TextView android:id="@+id/btnMenu" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="menu" android:gravity="center" android:text="☰" android:textColor="@color/white" android:textSize="22sp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -88,31 +90,6 @@
                     android:paddingTop="16dp"
                     android:paddingEnd="18dp"
                     android:paddingBottom="14dp">
-
-                    <FrameLayout
-                        android:id="@+id/btnPower"
-                        android:layout_width="128dp"
-                        android:layout_height="128dp"
-                        android:layout_gravity="center_horizontal"
-                        android:background="@drawable/bg_power"
-                        android:clickable="true"
-                        android:contentDescription="Connect"
-                        android:focusable="true">
-
-                        <ImageView
-                            android:id="@+id/imgPowerRing"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:src="@drawable/ic_power_ring"
-                            android:visibility="gone" />
-
-                        <ImageView
-                            android:id="@+id/imgPower"
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_power" />
-                    </FrameLayout>
 
                     <TextView
                         android:id="@+id/tvStatus"
@@ -423,6 +400,13 @@
                         android:tint="@color/bg" />
                 </LinearLayout>
 
+                <EditText android:id="@+id/etSearch" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginBottom="6dp" android:background="@drawable/bg_panel" android:hint="Search name, host or protocol" android:inputType="textNoSuggestions" android:paddingStart="14dp" android:paddingEnd="14dp" android:textColor="@color/white" android:textColorHint="@color/faint" android:textSize="14sp" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp">
+                    <TextView android:id="@+id/chipProtocol" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_panel" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="All protocols ▾" android:textColor="@color/white" android:textSize="13sp" />
+                    <TextView android:id="@+id/chipSort" android:layout_width="wrap_content" android:layout_height="36dp" android:background="@drawable/bg_panel" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="Sort by ping" android:textColor="@color/white" android:textSize="13sp" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/tvEmpty"
                     android:layout_width="match_parent"
@@ -444,6 +428,27 @@
                     android:layout_weight="1"
                     android:clipToPadding="false"
                     android:paddingBottom="14dp" />
+
+                <LinearLayout
+                    android:id="@+id/btnPower"
+                    android:layout_width="220dp"
+                    android:layout_height="52dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_power"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Connect"
+                    android:gravity="center">
+
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/imgPowerRing" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/ic_power_ring" android:visibility="gone" />
+                        <ImageView android:id="@+id/imgPower" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/ic_power" />
+                    </FrameLayout>
+
+                    <TextView android:id="@+id/tvPowerLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="Connect" android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
 

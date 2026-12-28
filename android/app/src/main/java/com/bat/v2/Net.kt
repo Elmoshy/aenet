@@ -17,7 +17,7 @@ object Net {
         return get(url, null)
     }
 
-    private fun get(url: String, proxy: Proxy?): String {
+    fun get(url: String, proxy: Proxy?): String {
         val u = URL(url)
         val c = (if (proxy != null) u.openConnection(proxy) else u.openConnection()) as HttpURLConnection
         c.connectTimeout = 12000

@@ -54,6 +54,8 @@ class SettingsActivity : AppCompatActivity() {
         var c = section("Connection")
         switchRow(c, "Restart automatically", "Restart the tunnel when it stops working", { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
         switchRow(c, "Pin certificates automatically", "When the normal check fails (fake SNI, expired certificate) trust the certificate the server really presents", { Prefs.autoPin }) { Prefs.autoPin = it }
+        switchRow(c, "Fragment", "Split the TLS hello for every server. Reconnect to apply", { Prefs.fragment }) { Prefs.fragment = it }
+        switchRow(c, "Mux", "Share one connection between requests (not used with Vision). Reconnect to apply", { Prefs.mux }) { Prefs.mux = it }
         switchRow(c, "Unverified certificates", "Skip the certificate check for every TLS server, exactly like allowInsecure in a link", { Prefs.allowUnverified }) { Prefs.allowUnverified = it }
         switchRow(c, "Detailed core log", "Uses more battery. Applies at the next connect", { Prefs.detailedLog }) { Prefs.detailedLog = it }
 

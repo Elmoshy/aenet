@@ -181,8 +181,8 @@ class EditActivity : AppCompatActivity() {
         Toast.makeText(this, "Reading certificate...", Toast.LENGTH_SHORT).show()
         pool.execute {
             try {
-                // the pin the core understands is the hash of the whole chain, base64
-                val h = CertFetcher.chainHash(s.address, s.port, s.sni)
+                // the pin the core understands is the sha256 of the server certificate, hex
+                val h = CertFetcher.sha256(s.address, s.port, s.sni)
                 runOnUiThread { texts["pin"]!!.setText(h) }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Failed: " + (e.message ?: e.toString()), Toast.LENGTH_LONG).show() }

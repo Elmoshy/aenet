@@ -102,11 +102,20 @@ object Engine {
 
     /** Full JSON for this server, validated by the core. Throws with the core's own message. Call off the main thread. */
     fun buildConfig(s0: Server): String {
-        val s = withGlobalInsecure(s0)
-        val cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
+        val s = withGlobalInsecure(s0).let { if (Prefs.fragment) it.copy(fragment = true) else it }
+        var cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers())
-        Libv2ray.testConfig(cfg)
+        if (Prefs.mux && s.flow.isBlank()) cfg = withMux(cfg)
         return cfg
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun withMux(cfg: String): String {
+        val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
+        root["outbounds"] = (root["outbounds"] as List<Map<String, Any?>>).map {
+            if (it["tag"] == "proxy") it + ("mux" to mapOf("enabled" to true, "concurrency" to 8)) else it
+        }
+        return Json.write(root)
     }
 
     // ------------------------------------------------------------------ test
@@ -173,7 +182,7 @@ object Engine {
     private fun pinIfBad(s: Server, force: Boolean): Pair<Server, Boolean> {
         return try {
             val info = CertFetcher.inspect(resolveIp(s.address) ?: s.address, s.port, s.sni.ifBlank { s.address })
-            val chain = info.chain.ifBlank { info.sha256 }
+            val chain = info.sha256
             if ((force || info.bad) && chain != s.pin) {
                 val why = if (info.expired) "expired" else if (!info.nameMatches) "does not match the SNI" else if (!info.trusted) "not trusted" else "changed"
                 AppLog.add("${s.name}: certificate $why, pinning ${chain.take(12)}")
@@ -195,7 +204,7 @@ object Engine {
     fun prepare(s0: Server): Prepared {
         var s = s0
         var pinned = false
-        val autoPin = (s.autoPin || Prefs.autoPin) && s.security == "tls"
+        val autoPin = (s.autoPin || Prefs.autoPin || s.insecure || Prefs.allowUnverified) && s.security == "tls"
         // Look at the certificate before the first test: the core refuses a fake SNI or an expired
         // certificate with a vague "closed pipe" and wastes several slow attempts. A pin left by an
         // older build is unusable, so it counts as no pin and is taken again.

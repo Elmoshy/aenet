@@ -141,6 +141,14 @@ class MainActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
+        findViewById<android.widget.EditText>(R.id.etSearch).addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = refreshList()
+        })
+        findViewById<View>(R.id.chipProtocol).setOnClickListener { pickProtocol() }
+        findViewById<View>(R.id.chipSort).setOnClickListener { pingAll() }
+        findViewById<View>(R.id.btnMenu).setOnClickListener { showDrawer() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMore(it) }
@@ -266,6 +274,10 @@ class MainActivity : AppCompatActivity() {
                 tvStatus.text = "Disconnected"; tvStatus.setTextColor(grey); imgPower.setColorFilter(grey)
             }
         }
+        findViewById<TextView>(R.id.tvPowerLabel).apply {
+            text = if (connected) "Disconnect" else if (busy) "Cancel" else "Connect"
+            setTextColor(getColor(if (connected) R.color.bg else R.color.white))
+        }
         findViewById<View>(R.id.btnPower).apply {
             setBackgroundResource(when {
                 connected -> R.drawable.bg_power_on      // green
@@ -348,9 +360,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** rebuild the visible list (filter), the count, the filter pill and the empty state */
+    private var protocolFilter = ""
+
+    private fun pickProtocol() {
+        val values = listOf("", "vless", "vmess", "trojan", "ss")
+        val names = arrayOf("All protocols", "VLESS", "VMess", "Trojan", "Shadowsocks")
+        AlertDialog.Builder(this).setItems(names) { _, i ->
+            protocolFilter = values[i]
+            findViewById<TextView>(R.id.chipProtocol).text = names[i] + " ▾"
+            refreshList()
+        }.show()
+    }
+
     private fun refreshList() {
         visible.clear()
-        visible.addAll(if (favOnly) servers.filter { it.favorite } else servers)
+        val q = findViewById<android.widget.EditText>(R.id.etSearch).text.toString().trim()
+        visible.addAll(servers.filter { s ->
+            (!favOnly || s.favorite) && (protocolFilter.isEmpty() || s.protocol == protocolFilter) && (q.isEmpty() ||
+                listOf(s.name, s.address, s.protocol.toString()).any { it.contains(q, ignoreCase = true) })
+        })
         listSig = Int.MIN_VALUE
         adapter.notifyDataSetChanged()
         findViewById<TextView>(R.id.tvCount).text = servers.size.toString()
@@ -366,6 +394,7 @@ class MainActivity : AppCompatActivity() {
             visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
             text = when {
                 servers.isEmpty() -> "No servers here yet.\nTap + to bring one in."
+                q.isNotEmpty() || protocolFilter.isNotEmpty() -> "Nothing matches."
                 favOnly -> "No favorites yet.\nTap the star on a server to keep it here."
                 else -> ""
             }
@@ -867,6 +896,103 @@ class MainActivity : AppCompatActivity() {
                 if (!isDestroyed) { reload(); if (tab == 2) renderDiag() }
             }
         }
+    }
+
+    private fun showDrawer() {
+        val d = android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.bg))
+            setPadding(px(20), px(32), px(20), px(20))
+        }
+        fun line(label: String, size: Float, action: (() -> Unit)?) {
+            box.addView(TextView(this).apply {
+                text = label; textSize = size; setTextColor(getColor(R.color.white))
+                minHeight = px(52); gravity = android.view.Gravity.CENTER_VERTICAL
+                if (action != null) setOnClickListener { d.dismiss(); action() }
+            })
+        }
+        line("ÆNET", 26f, null)
+        line("What's my IP", 16f) { showMyIp() }
+        line("Host to IP", 16f) { askHost() }
+        line("Host checker", 16f) { askCheckHost() }
+        line("DNS changer", 16f) { showDnsChanger() }
+        line("Show logs", 16f) { showLog() }
+        line("Settings", 16f) { showTab(3) }
+        line("About", 16f) { showAbout() }
+        line("Share app", 16f) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "https://github.com/Elmoshy/aenet/releases"), "Share"))
+        }
+        d.setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(getColor(R.color.bg)); addView(box) })
+        d.show()
+        d.window?.apply {
+            setBackgroundDrawableResource(R.color.bg)
+            setGravity(android.view.Gravity.START)
+            setLayout((resources.displayMetrics.widthPixels * 0.8).toInt(), android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+    }
+
+    private fun showMyIp() {
+        val viaTunnel = Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED
+        toast("Checking...")
+        Thread {
+            val text = try {
+                val proxy = if (viaTunnel) java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", 10808)) else null
+                Net.get("https://api.ipify.org", proxy) + if (viaTunnel) "\n\nThrough the VPN" else "\n\nDirect (VPN is off)"
+            } catch (e: Exception) { "Could not check: " + e.message }
+            runOnUiThread { if (!isFinishing && !isDestroyed) showText("My IP", text) }
+        }.start()
+    }
+
+    private fun askHost() {
+        val input = android.widget.EditText(this).apply { hint = "example.com"; isSingleLine = true }
+        AlertDialog.Builder(this).setTitle("Host to IP").setView(input)
+            .setPositiveButton("Resolve") { _, _ ->
+                val host = input.text.toString().trim()
+                if (host.isNotEmpty()) Thread {
+                    val text = try { java.net.InetAddress.getAllByName(host).joinToString("\n") { it.hostAddress ?: "" } }
+                    catch (e: Exception) { "Could not resolve $host" }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) showText(host, text) }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showDnsChanger() {
+        val names = arrayOf("Cloudflare", "Google", "Quad9", "AdGuard")
+        val values = arrayOf("1.1.1.1" to "1.0.0.1", "8.8.8.8" to "8.8.4.4",
+            "9.9.9.9" to "149.112.112.112", "94.140.14.14" to "94.140.15.15")
+        AlertDialog.Builder(this).setTitle("DNS changer")
+            .setItems(names) { _, i ->
+                Prefs.dnsPrimary = values[i].first
+                Prefs.dnsSecondary = values[i].second
+                toast(names[i] + " - reconnect to apply")
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** opens a TCP connection and reports how long it took */
+    private fun askCheckHost() {
+        val input = android.widget.EditText(this).apply { hint = "example.com:443"; isSingleLine = true }
+        AlertDialog.Builder(this).setTitle("Host checker").setView(input)
+            .setPositiveButton("Check") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isNotEmpty()) Thread {
+                    val host = raw.substringBeforeLast(':')
+                    val port = if (':' in raw) raw.substringAfterLast(':').toIntOrNull() ?: 443 else 443
+                    val text = try {
+                        val t = System.currentTimeMillis()
+                        java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 5000) }
+                        "Open, " + (System.currentTimeMillis() - t) + " ms"
+                    } catch (e: Exception) { "Failed: " + e.message }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) showText("$host:$port", text) }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun showLog() {

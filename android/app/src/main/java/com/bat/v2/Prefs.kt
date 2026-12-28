@@ -50,6 +50,14 @@ object Prefs {
 
     fun addRecent(id: String) { recent = (listOf(id) + recent.filter { it != id }).take(8) }
 
+    var fragment: Boolean
+        get() = sp().getBoolean("fragment", false)
+        set(v) { sp().edit().putBoolean("fragment", v).apply() }
+
+    var mux: Boolean
+        get() = sp().getBoolean("mux", false)
+        set(v) { sp().edit().putBoolean("mux", v).apply() }
+
     /** packages that skip the VPN */
     var bypass: Set<String>
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()

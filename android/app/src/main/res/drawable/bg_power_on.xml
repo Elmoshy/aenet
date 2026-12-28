@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Connected: solid green, same green as a good ping. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="26dp" />
     <solid android:color="@color/ok" />
-    <stroke android:width="3dp" android:color="@color/ok" />
+    <stroke android:width="2dp" android:color="@color/ok" />
 </shape>

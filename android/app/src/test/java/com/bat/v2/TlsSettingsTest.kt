@@ -10,10 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The TLS block the app hands to Xray 1.8.23. The core only knows these keys: allowInsecure,
- * serverName, fingerprint, alpn, pinnedPeerCertificateChainSha256 (base64 of the chain hash),
- * pinnedPeerCertificatePublicKeySha256. Anything else is dropped by the core without a word, so
- * every case here checks the exact key names and their values.
+ * The TLS block the app hands to Xray: allowInsecure is gone, a certificate is pinned by its sha256.
  */
 class TlsSettingsTest {
 
@@ -55,41 +52,26 @@ class TlsSettingsTest {
     // ---------------------------------------------------------------- the config
 
     @Test
-    fun anInsecureServerSkipsTheCertificateCheck() {
+    fun allowInsecureIsNeverWritten() {
         val t = tls(tlsServer(insecure = true))
-        assertEquals(true, t["allowInsecure"])
-        assertNull(t["pinnedPeerCertSha256"])
-        assertNull(t["pinnedPeerCertificateChainSha256"])
+        assertNull(t["allowInsecure"])
         assertEquals("www.speedtest.com", t["serverName"])
     }
 
     @Test
-    fun aPlainTlsServerKeepsTheCheckOn() {
-        val t = tls(tlsServer())
-        assertNull(t["allowInsecure"])
-        assertNull(t["pinnedPeerCertificateChainSha256"])
-    }
-
-    @Test
-    fun aPinnedServerSendsTheChainHashAndSkipsTheCheck() {
-        val t = tls(tlsServer(pin = chain))
-        assertEquals(listOf(chain), t["pinnedPeerCertificateChainSha256"])
-        assertEquals(true, t["allowInsecure"])
-    }
-
-    @Test
-    fun anOldHexPinIsDroppedInsteadOfBreakingTheConnection() {
+    fun aPinnedServerSendsTheCertificateHash() {
         val hex = "b0a45b107208f91f9a2f1c950e64b8a7f762276f65b46c54c73c8867cb75ab3b"
-        val t = tls(tlsServer(pin = hex))
-        assertNull(t["pinnedPeerCertificateChainSha256"])
-        assertNull(t["allowInsecure"])
+        assertEquals(hex, tls(tlsServer(pin = hex))["pinnedPeerCertSha256"])
     }
 
     @Test
-    fun theCoreHasNoVerifyPeerCertByNameSoNothingIsWritten() {
-        val t = tls(tlsServer(vcn = "example.com"))
-        assertNull(t["verifyPeerCertByName"])
-        assertNull(t["pinnedPeerCertSha256"])
+    fun anOldChainPinIsDropped() {
+        assertNull(tls(tlsServer(pin = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="))["pinnedPeerCertSha256"])
+    }
+
+    @Test
+    fun verifyPeerCertByNameIsWritten() {
+        assertEquals("example.com", tls(tlsServer(vcn = "example.com"))["verifyPeerCertByName"])
     }
 
     @Test
