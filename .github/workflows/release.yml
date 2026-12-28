@@ -3,6 +3,13 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # the same release can be built by hand for a tag that already exists, which is how a tag created
+  # through the releases page (no push event) still gets its assets uploaded by this workflow
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag to release, for example v2.3.0'
+        required: true
 
 permissions:
   contents: write
@@ -13,7 +20,7 @@ jobs:
   android-universal:
     uses: ./.github/workflows/android.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.version || github.ref_name }}
       require_signing: true
       abis: 'arm64-v8a,armeabi-v7a'
       label: 'universal'
@@ -22,7 +29,7 @@ jobs:
   android-64bit:
     uses: ./.github/workflows/android.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.version || github.ref_name }}
       require_signing: true
       abis: 'arm64-v8a'
       label: 'arm64-v8a'
@@ -31,7 +38,7 @@ jobs:
   android-32bit:
     uses: ./.github/workflows/android.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.version || github.ref_name }}
       require_signing: true
       abis: 'armeabi-v7a'
       label: 'armeabi-v7a'
@@ -40,7 +47,7 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.version || github.ref_name }}
     secrets: inherit
 
   publish:
@@ -55,6 +62,8 @@ jobs:
           path: artifacts
 
       - name: Collect the files
+        env:
+          GITHUB_REF_NAME: ${{ inputs.version || github.ref_name }}
         run: |
           set -e
           V="${GITHUB_REF_NAME#v}"
@@ -77,6 +86,7 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REF_NAME: ${{ inputs.version || github.ref_name }}
         run: |
           set -e
           NOTES="docs/releases/${GITHUB_REF_NAME}.md"
@@ -84,10 +94,11 @@ jobs:
           cp "$NOTES" notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "ÆNET $GITHUB_REF_NAME" --notes-file notes.md --verify-tag || true
-          # the universal APK is uploaded first so it heads the asset list
-          for f in "out/AENET-Android-universal-${GITHUB_REF_NAME}.apk" \
-                   "out/AENET-Android-arm64-v8a-${GITHUB_REF_NAME}.apk" \
+          # arm64 heads the asset list: it is the build for a normal modern phone, the other two are
+          # the options for an old 32-bit ROM and for a phone whose ABI is unknown
+          for f in "out/AENET-Android-arm64-v8a-${GITHUB_REF_NAME}.apk" \
                    "out/AENET-Android-armeabi-v7a-${GITHUB_REF_NAME}.apk" \
+                   "out/AENET-Android-universal-${GITHUB_REF_NAME}.apk" \
                    "out/AENET-Windows-${GITHUB_REF_NAME}-Setup.exe" \
                    "out/AENET-Windows-${GITHUB_REF_NAME}-Portable.zip" \
                    "out/SHA256SUMS.txt"; do
