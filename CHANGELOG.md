@@ -1,6 +1,11 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.5]
+### Changed
+- Android: this build carries the Xray core the engine module ships, 1.8.23, the one the app ran before the upgrade, with everything else in 2.2.4 (IPv6 through the tunnel, the MTU setting, the Mux and QUIC switches, the proxy speed test). `android/xray.version` says `bundled`.
+- Android: the config follows the core. `CoreCompat` reads the core's own version at start; 1.x gets the nested outbound settings (`settings.vnext`, `settings.servers`) and `allowInsecure` for a server whose certificate needs it, 26.x keeps the flat settings and the certificate pin. 26.x rejects the nested form and 1.x rejects the flat one, so the shape cannot be guessed: it is read from the core.
+
 ## [2.2.4]
 ### Changed
 - Android: the APK carries Xray 26.1.23, the core the app that works on the same server runs. `android/xray.version` names the core; `bundled` keeps the engine module's own libv2ray.aar (Xray 1.8.23). Every downloaded core is checksum pinned, so a changed asset fails the build instead of shipping a different core.
