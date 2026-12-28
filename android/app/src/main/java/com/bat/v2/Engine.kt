@@ -157,10 +157,12 @@ object Engine {
     /** Full JSON for this server, validated by the core. Throws with the core's own message. Call off the main thread. */
     fun buildConfig(s0: Server): String {
         val s = withGlobalInsecure(s0).let { if (Prefs.fragment) it.copy(fragment = true) else it }
+        // say why a server cannot work here instead of letting the core fail with "closed pipe"
+        com.bat.v2.core.CoreCompat.unsupported(s, legacyCore)?.let { throw IllegalStateException(it) }
         var cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
             Prefs.blockQuic, legacyCore, Prefs.blockUdpExceptDns)
-        if (Prefs.mux && s.flow.isBlank() && !legacyCore) cfg = withMux(cfg)
+        if (Prefs.mux && s.flow.isBlank()) cfg = withMux(cfg)
         return cfg
     }
 
@@ -180,6 +182,17 @@ object Engine {
     private fun withMux(cfg: String): String {
         val root = (Json.parse(cfg) as Map<String, Any?>).toMutableMap()
         val outs = (root["outbounds"] as? List<Map<String, Any?>>) ?: return cfg
+        if (legacyCore) {
+            // 1.x carries mux at the outbound level. concurrency is how many streams share a connection;
+            // xudp puts UDP (the tunnel's DNS) on the same connection instead of the relay's own flows
+            root["outbounds"] = outs.map { o ->
+                if (o["tag"] != "proxy") o
+                else o + ("mux" to linkedMapOf<String, Any?>(
+                    "enabled" to true, "concurrency" to 8,
+                    "xudpConcurrency" to 8, "xudpProxyUDP443" to "reject"))
+            }
+            return Json.write(root)
+        }
         root["outbounds"] = outs.map { o ->
             val proto = (o["protocol"] as? String) ?: ""
             if (o["tag"] != "proxy" || (proto != "vless" && proto != "vmess")) o

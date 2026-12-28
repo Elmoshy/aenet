@@ -64,7 +64,7 @@ object Prefs {
         set(v) { sp().edit().putBoolean("blockQuic", v).apply() }
 
     var mux: Boolean
-        get() = sp().getBoolean("mux", false)
+        get() = sp().getBoolean("mux", true)
         set(v) { sp().edit().putBoolean("mux", v).apply() }
 
     /** packet size on the tunnel: the tun interface and tun2socks both use it */
