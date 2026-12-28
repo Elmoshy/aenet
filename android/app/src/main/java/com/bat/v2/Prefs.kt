@@ -54,8 +54,17 @@ object Prefs {
         get() = sp().getBoolean("fragment", false)
         set(v) { sp().edit().putBoolean("fragment", v).apply() }
 
+    /**
+     * Send QUIC (UDP 443) to the block outbound so apps fall back to TCP. The tunnel's UDP relay carries
+     * one association per flow and is the slowest part of the path; a browser or a video app that opens
+     * QUIC through it is what a good ping with a bad throughput usually turns out to be.
+     */
+    var blockQuic: Boolean
+        get() = sp().getBoolean("blockQuic", true)
+        set(v) { sp().edit().putBoolean("blockQuic", v).apply() }
+
     var mux: Boolean
-        get() = sp().getBoolean("mux", false)
+        get() = sp().getBoolean("mux", true)
         set(v) { sp().edit().putBoolean("mux", v).apply() }
 
     /** packages that skip the VPN */
