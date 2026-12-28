@@ -22,7 +22,7 @@ object ConfigFactory {
     fun full(
         s: Server, template: String?, ip: String? = null,
         logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList(),
-        blockQuic: Boolean = false
+        blockQuic: Boolean = false, legacy: Boolean = false
     ): String {
         val root = (try { Json.parse(template ?: "") as? Map<String, Any?> } catch (e: Exception) { null }
             ?: Json.parse(FALLBACK_TEMPLATE) as Map<String, Any?>).toMutableMap()
@@ -32,7 +32,7 @@ object ConfigFactory {
             tag != "proxy" && tag != "fragment"
         }
         val head = ArrayList<Any?>()
-        head.add(OutboundBuilder.build(s, ip))
+        head.add(OutboundBuilder.build(s, ip, legacy))
         if (s.fragment) head.add(OutboundBuilder.fragmentOutbound())
         root["outbounds"] = head + rest
         if (logPath != null) {

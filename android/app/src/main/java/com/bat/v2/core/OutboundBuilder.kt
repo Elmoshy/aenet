@@ -3,9 +3,41 @@ package com.bat.v2.core
 /** Server -> Xray outbound (as plain maps, serialised by Json). */
 object OutboundBuilder {
 
-    fun build(s: Server, ip: String? = null): Map<String, Any?> {
+    fun build(s: Server, ip: String? = null, legacy: Boolean = false): Map<String, Any?> {
         val addr = ip ?: s.address
-        val settings: Map<String, Any?> = when (s.protocol) {
+        val settings: Map<String, Any?> = if (legacy) legacySettings(s, addr) else flatSettings(s, addr)
+        return linkedMapOf(
+            "tag" to "proxy",
+            "protocol" to if (s.protocol == "ss") "shadowsocks" else s.protocol,
+            "settings" to settings,
+            "streamSettings" to stream(s, ip != null, legacy)
+        )
+    }
+
+    /** the 1.x shape: the server sits inside "vnext" (VLESS, VMess) or "servers" (Trojan, Shadowsocks) */
+    private fun legacySettings(s: Server, addr: String): Map<String, Any?> = when (s.protocol) {
+        "vless" -> linkedMapOf<String, Any?>("vnext" to listOf(linkedMapOf<String, Any?>(
+            "address" to addr, "port" to s.port,
+            "users" to listOf(linkedMapOf<String, Any?>(
+                "id" to s.secret, "encryption" to s.encryption.ifBlank { "none" }, "level" to 8
+            ).also { if (s.flow.isNotBlank()) it["flow"] = s.flow })
+        )))
+        "vmess" -> linkedMapOf<String, Any?>("vnext" to listOf(linkedMapOf<String, Any?>(
+            "address" to addr, "port" to s.port,
+            "users" to listOf(linkedMapOf<String, Any?>(
+                "id" to s.secret, "alterId" to 0,
+                "security" to s.method.ifBlank { "auto" }, "level" to 8))
+        )))
+        "trojan" -> linkedMapOf<String, Any?>("servers" to listOf(linkedMapOf<String, Any?>(
+            "address" to addr, "port" to s.port, "password" to s.secret, "level" to 8)))
+        "ss" -> linkedMapOf<String, Any?>("servers" to listOf(linkedMapOf<String, Any?>(
+            "address" to addr, "port" to s.port, "method" to s.method,
+            "password" to s.secret, "level" to 8)))
+        else -> throw IllegalArgumentException("unsupported protocol '${s.protocol}'")
+    }
+
+    /** the 26.x shape: the server sits flat in "settings" */
+    private fun flatSettings(s: Server, addr: String): Map<String, Any?> = when (s.protocol) {
             "vless" -> linkedMapOf<String, Any?>(
                 "address" to addr, "port" to s.port, "id" to s.secret,
                 "encryption" to s.encryption.ifBlank { "none" }, "level" to 8
@@ -16,13 +48,6 @@ object OutboundBuilder {
             "ss" -> mapOf("address" to addr, "port" to s.port, "method" to s.method,
                 "password" to s.secret, "level" to 8)
             else -> throw IllegalArgumentException("unsupported protocol '${s.protocol}'")
-        }
-        return linkedMapOf(
-            "tag" to "proxy",
-            "protocol" to if (s.protocol == "ss") "shadowsocks" else s.protocol,
-            "settings" to settings,
-            "streamSettings" to stream(s, ip != null)
-        )
     }
 
     /** freedom outbound that chops the TLS hello; the proxy outbound dials through it (sockopt.dialerProxy) */
@@ -47,7 +72,7 @@ object OutboundBuilder {
 
     private val CERT_HASH = Regex("^[0-9a-f]{64}$")
 
-    private fun stream(s: Server, dialedByIp: Boolean): Map<String, Any?> {
+    private fun stream(s: Server, dialedByIp: Boolean, legacy: Boolean = false): Map<String, Any?> {
         // when we dial an IP the name must still be sent as SNI / Host
         val fallbackName = if (dialedByIp) s.address else ""
         val net = s.network.lowercase().let { if (it == "raw") "tcp" else it }
@@ -82,10 +107,14 @@ object OutboundBuilder {
                 (s.sni.ifBlank { fallbackName }).let { n -> if (n.isNotBlank()) t["serverName"] = n }
                 if (s.fp.isNotBlank()) t["fingerprint"] = s.fp
                 if (s.alpn.isNotBlank()) t["alpn"] = s.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                // allowInsecure no longer exists in the core: a certificate that fails the normal
-                // check is accepted only when its sha256 is pinned
-                val pin = normalizePin(s.pin)
-                if (pin.isNotEmpty()) t["pinnedPeerCertSha256"] = pin
+                // 26.x removed allowInsecure: a certificate that fails the normal check is accepted
+                // only when its sha256 is pinned. 1.x has no such field and still wants allowInsecure.
+                if (legacy) {
+                    if (s.insecure || s.pin.isNotBlank()) t["allowInsecure"] = true
+                } else {
+                    val pin = normalizePin(s.pin)
+                    if (pin.isNotEmpty()) t["pinnedPeerCertSha256"] = pin
+                }
                 if (s.vcn.isNotBlank()) t["verifyPeerCertByName"] = s.vcn
                 m["tlsSettings"] = t
             }
@@ -99,5 +128,25 @@ object OutboundBuilder {
             else -> m["security"] = "none"
         }
         return m
+    }
+}
+
+/**
+ * The two Xray generations this app can carry.
+ *
+ * 1.x (the libv2ray.aar the engine module ships) reads the outbound server from the nested form
+ * ("settings.vnext" for VLESS and VMess, "settings.servers" for Trojan and Shadowsocks) and knows
+ * "allowInsecure". 26.x moved the server flat into "settings" and replaced allowInsecure with a
+ * certificate pin, and it rejects the nested form outright.
+ *
+ * The core is chosen by android/xray.version at build time, so the app asks the core itself which
+ * one it is instead of keeping a second copy of that decision.
+ */
+object CoreCompat {
+
+    /** true for the 1.x series: nested outbound settings, allowInsecure instead of a pin */
+    fun isLegacy(version: String): Boolean {
+        val major = Regex("""(\d+)\.(\d+)""").find(version.trim()) ?: return false
+        return (major.groupValues[1].toIntOrNull() ?: 26) < 20
     }
 }
