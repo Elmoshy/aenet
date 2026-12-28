@@ -14,6 +14,7 @@ class ServerAdapter(
     private val selectedId: () -> String?,
     private val connectedId: () -> String?,
     private val pings: Map<String, Long>,
+    private val pingErrors: Map<String, String>,
     private val onSelect: (Server) -> Unit,
     private val onPing: (Server) -> Unit,
     private val onShare: (Server) -> Unit,
@@ -82,7 +83,10 @@ class ServerAdapter(
                 h.ping.setTextColor(ctx.getColor(R.color.ok))
             }
             p == -2L -> { h.ping.text = "···"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
-            else -> { h.ping.text = "fail"; h.ping.setTextColor(ctx.getColor(R.color.err)) }
+            else -> {
+                h.ping.text = pingErrors[s.id] ?: "fail"
+                h.ping.setTextColor(ctx.getColor(R.color.err))
+            }
         }
 
         h.card.setBackgroundResource(if (selected) R.drawable.bg_card_selected else R.drawable.bg_card)

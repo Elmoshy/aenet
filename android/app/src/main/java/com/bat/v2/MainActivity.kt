@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
         servers.addAll(store.load())
         adapter = ServerAdapter(visible, { store.selectedId },
             { if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) Guard.currentId else null },
-            Guard.pings,
+            Guard.pings, Guard.pingErrors,
             onSelect = { store.selectedId = it.id; adapter.notifyDataSetChanged(); render() },
             onPing = { pingOne(it) },
             onShare = { shareServer(it) },

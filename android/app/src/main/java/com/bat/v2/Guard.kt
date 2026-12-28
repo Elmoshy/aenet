@@ -31,6 +31,8 @@ object Guard {
 
     /** last measured delay per server id: ms, -1 failed, -2 measuring */
     val pings = ConcurrentHashMap<String, Long>()
+    /** short reason per failed server, shown on the row instead of a bare fail */
+    val pingErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     @Volatile var state: V2rayConstants.CONNECTION_STATES = V2rayConstants.CONNECTION_STATES.DISCONNECTED
     @Volatile var up = ""

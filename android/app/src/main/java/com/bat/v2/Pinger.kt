@@ -42,6 +42,8 @@ object Pinger {
                 // the result and the id are cleared here, never in the UI callback: a screen that went
                 // away must not be able to leave a row stuck on "···"
                 Guard.pings[s.id] = d
+                if (err == null) Guard.pingErrors.remove(s.id)
+                else Guard.pingErrors[s.id] = com.bat.v2.core.FailReason.short(err)
                 ids.remove(s.id)
                 val cb = onUpdate
                 if (cb != null) main.post { cb(s, d, err) }

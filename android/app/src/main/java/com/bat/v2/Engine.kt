@@ -354,41 +354,23 @@ object Engine {
     }
 
     /**
-     * A fast ping: drop dead ports first, then time a single request through the server.
-     * Throws with the core's own message. Call off the main thread.
+     * A ping is a plain TCP connect to the server's own port, not a request through the tunnel.
+     * Through the tunnel the number included the proxy, multiplexing and the core's own queue, so a
+     * healthy server could read 5 seconds. A connect answers in milliseconds, and a dead port fails
+     * with a reason the list can show.
      */
     fun probeDelay(s0: Server): Long {
-        if (!reachable(s0)) throw IllegalStateException("the server port is unreachable")
-        var s = s0
-        if (CertPolicy.shouldPin(s, Prefs.autoPin)) {
-            val key = "${s.address}:${s.port}:${s.sni}"
-            val cached = pingPins[key]
-            if (cached != null) s = s.copy(pin = cached)
-            else {
-                val r = pinIfBad(s, false)
-                if (r.second) { s = r.first; pingPins[key] = s.pin }
-            }
-        }
-        fun cfg(server: Server): String {
-            val g = withGlobalInsecure(server)
-            return ConfigFactory.full(g, template(), resolveIp(g.address),
-                logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
-                Prefs.blockQuic, legacyCore, Prefs.blockUdpExceptDns)
-        }
-
-        val d = try {
-            measure(cfg(s), PING_TIMEOUT_MS, 1)
+        val host = resolveIp(s0.address) ?: s0.address
+        val started = System.nanoTime()
+        try {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, s0.port), PING_TIMEOUT_MS.toInt()) }
         } catch (e: Exception) {
-            // the certificate may have been renewed since the pin was taken: pin again and retry once
             val msg = e.message ?: e.toString()
-            if (!certProblem(msg) || !((s.autoPin || Prefs.autoPin) && s.security == "tls")) throw e
-            val r = pinIfBad(s, true)
-            if (!r.second) throw e
-            s = r.first
-            pingPins["${s.address}:${s.port}:${s.sni}"] = s.pin
-            measure(cfg(s), PING_TIMEOUT_MS, 1)
+            AppLog.add("${s0.name}: " + com.bat.v2.core.FailReason.short(msg))
+            throw IllegalStateException(com.bat.v2.core.FailReason.long(msg))
         }
-        AppLog.add("${s.name}: $d ms")
-        return d
+        val ms = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+        AppLog.add("${s0.name}: $ms ms (tcp)")
+        return ms
     }
 }
