@@ -20,30 +20,15 @@ class KeepService : Service() {
             .createNotificationChannel(NotificationChannel(CHANNEL, "Connection monitor", NotificationManager.IMPORTANCE_MIN))
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat).setContentTitle("ÆNET is monitoring the connection").setOngoing(true).build()
-        pending = false
-        // a sticky restart from the background may be refused (Android 12+)
-        try { startForeground(77, n) } catch (e: Exception) {
-            AppLog.add("monitor service refused: " + e.javaClass.simpleName)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (stopAsked) { stopAsked = false; stopSelf(); return START_NOT_STICKY }
+        startForeground(77, n)
         return START_STICKY
     }
 
     companion object {
         private const val CHANNEL = "keep"
-        // stopping a foreground service before it called startForeground crashes the app,
-        // so a stop that arrives that early is only remembered
-        @Volatile private var pending = false
-        @Volatile private var stopAsked = false
-
         fun start(c: Context) {
-            stopAsked = false
-            pending = true
             try { ContextCompat.startForegroundService(c, Intent(c, KeepService::class.java)) }
             catch (e: Exception) {
-                pending = false
                 // Android 12+ refuses a foreground service started from the background. Say so by name
                 // instead of leaving "the monitor stopped silently" to be guessed from a vague message.
                 val kind = e.javaClass.simpleName
@@ -52,8 +37,6 @@ class KeepService : Service() {
                 else AppLog.add("monitor service refused: " + (e.message ?: kind))
             }
         }
-        fun stop(c: Context) {
-            if (pending) stopAsked = true else c.stopService(Intent(c, KeepService::class.java))
-        }
+        fun stop(c: Context) { c.stopService(Intent(c, KeepService::class.java)) }
     }
 }

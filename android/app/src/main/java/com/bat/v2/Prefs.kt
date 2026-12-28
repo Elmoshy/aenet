@@ -43,13 +43,6 @@ object Prefs {
         get() = sp().getBoolean("detailedLog", false)
         set(v) { sp().edit().putBoolean("detailedLog", v).apply() }
 
-    /** ids of the last servers that were started, newest first */
-    var recent: List<String>
-        get() = (sp().getString("recent", "") ?: "").split(",").filter { it.isNotEmpty() }
-        set(v) { sp().edit().putString("recent", v.joinToString(",")).apply() }
-
-    fun addRecent(id: String) { recent = (listOf(id) + recent.filter { it != id }).take(8) }
-
     /** packages that skip the VPN */
     var bypass: Set<String>
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()
