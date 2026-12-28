@@ -12,6 +12,7 @@ import dev.dev7.lib.v2ray.V2rayController
 import dev.dev7.lib.v2ray.interfaces.LatencyDelayListener
 import dev.dev7.lib.v2ray.utils.Utilities
 import dev.dev7.lib.v2ray.utils.V2rayConfigs
+import dev.dev7.lib.v2ray.utils.V2rayConstants
 import libv2ray.Libv2ray
 import java.io.File
 import java.io.RandomAccessFile
