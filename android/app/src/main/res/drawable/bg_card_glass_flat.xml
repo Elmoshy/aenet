@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same card on a phone without a blur effect (below API 31): nothing is blurred behind it, so the
+     fill has to carry the shape on its own and stays nearly solid. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#F20B0B0B" />
+    <stroke android:width="1dp" android:color="#26FFFFFF" />
+    <corners android:radius="28dp" />
+</shape>
