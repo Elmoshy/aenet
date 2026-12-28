@@ -3,7 +3,7 @@ All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [2.3.0]
 ### Added
-- Android: a one-tap button in the header (a line-art devil). It disconnects what is running, measures every server, and connects the fastest one; the icon turns while the three steps run, and a dead end says which one it hit (nothing to measure, a tunnel that would not stop, or no server that answered). The plain ping button next to it is unchanged.
+- Android: a one-tap button in the header (a line-art devil). It disconnects what is running, measures every server, and connects the fastest one; the button stays still while the three steps run (no animation), each step is named in a short message, a dead end says which one it hit (nothing to measure, a tunnel that would not stop, or no server that answered), and the button is ready again the moment the run ends. The plain ping button next to it is unchanged.
 
 ### Changed
 - Android: the list measures its servers when it loads instead of waiting for the ping button, so no row sits on "- ms" after the list appears; a row that fails says why (timeout, refused) rather than a dash.
