@@ -41,7 +41,7 @@ case "$XV" in
     echo "::error::unknown xray.version '$XV'"; exit 1
     ;;
 esac
-python3 scripts/patch_core.py
+python3 scripts/patch_core.py "$XV"
 echo "engine ref: $REF" | tee engine-version.txt
 echo "engine commit: $SHA" | tee -a engine-version.txt
 ls -la v2ray/libs || true

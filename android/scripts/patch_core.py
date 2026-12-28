@@ -1,5 +1,12 @@
-# adapts the engine module to the current libv2ray API and to the config the current core reads
+# adapts the engine module to the current libv2ray API and to the config the current core reads.
+# The bundled core (Xray 1.8.x, android/xray.version = bundled) already matches the engine module:
+# it reads the nested outbound settings and has no pin field, so nothing here applies to it.
 import shutil
+import sys
+VERSION = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
+if VERSION == "bundled":
+    print("patch_core: bundled core, the engine module is used as it is")
+    raise SystemExit(0)
 B = "v2ray/src/main/java/dev/dev7/lib/v2ray/"
 shutil.copy("scripts/V2rayCoreExecutor.java", B + "core/V2rayCoreExecutor.java")
 
