@@ -1,0 +1,28 @@
+name: Restore tree
+
+# One-shot: make main's tree exactly the v2.1.3 tree, as a single commit made by the runner.
+# It deletes itself in the same commit, so the resulting tree matches the tag byte for byte.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Restore the v2.1.3 tree
+        run: |
+          set -e
+          git config user.name "aenet-release"
+          git config user.email "actions@users.noreply.github.com"
+          git rm -r -q -f . || true
+          git checkout v2.1.3 -- .
+          git add -A
+          git commit -m "Restore the v2.1.3 tree"
+          git push origin HEAD:main
