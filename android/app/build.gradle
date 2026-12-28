@@ -11,8 +11,8 @@ android {
         applicationId "com.bat.v2"
         minSdk 24
         targetSdk 34
-        versionCode((project.findProperty('versionCode') ?: '220') as Integer)
-        versionName(project.findProperty('versionName') ?: '2.2.0')
+        versionCode((project.findProperty('versionCode') ?: '221') as Integer)
+        versionName(project.findProperty('versionName') ?: '2.2.1')
         // arm64 only keeps the APK small, which is what the release build ships.
         // -Pabis=arm64-v8a,armeabi-v7a builds one universal APK for 32-bit phones
         // (Samsung A10 and other devices whose ROM is 32-bit even on a 64-bit chip).
