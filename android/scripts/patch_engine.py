@@ -43,5 +43,16 @@ sub(C, "public class V2rayConstants {\n",
     "public class V2rayConstants {\n    // set by the app from its own MTU setting, read by the tun builder and by tun2socks\n    public static volatile int tunMtu = 1280;\n")
 sub(S, "builder.setMtu(1500);", "builder.setMtu(dev.dev7.lib.v2ray.utils.V2rayConstants.tunMtu);")
 sub(T, '"--tunmtu", "1500",', '"--tunmtu", String.valueOf(dev.dev7.lib.v2ray.utils.V2rayConstants.tunMtu),')
+# ---- IPv6
+# The tun carried IPv4 only: an address and a default route for IPv4, nothing for IPv6, and tun2socks
+# was started without an IPv6 address. Every IPv6 attempt (most CDNs prefer it) then left the phone
+# outside the tunnel, or stalled, while IPv4 browsing looked fine. BadVPN tun2socks 1.999.130 has a
+# full IPv6 path behind --netif-ip6addr; the tun and the relay just have to agree on the subnet.
+sub(C, "    public static volatile int tunMtu = 1280;\n",
+    "    public static volatile int tunMtu = 1280;\n    // carry IPv6 through the tunnel too; the app turns it off from its own switch\n    public static volatile boolean tunIpv6 = true;\n")
+sub(S, '        builder.addRoute("0.0.0.0", 0);\n',
+    '        builder.addRoute("0.0.0.0", 0);\n        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n            builder.addAddress("fdfe:dcba:9876::1", 126);\n            builder.addRoute("::", 0);\n        }\n')
+sub(T, '                "--loglevel", "error"));\n',
+    '                "--loglevel", "error"));\n        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n            tun2SocksCommands.add("--netif-ip6addr");\n            tun2SocksCommands.add("fdfe:dcba:9876::2");\n        }\n')
 # the relay refused every UDP flow past the 255th (badvpn's default) and QUIC opens one per connection
 sub(T, '"--enable-udprelay",', '"--enable-udprelay", "--udprelay-max-connections", "512",')
