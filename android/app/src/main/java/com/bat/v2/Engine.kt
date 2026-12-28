@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** The only file that talks to the engine module. Everything else is plain app code. */
 object Engine {
     private const val DUMMY = "trojan://x@example.com:443?security=tls#x"
+    /** the socks inbound port the engine module's template opens */
+    private const val SOCKS_PORT = 10808
     private val TEST_URLS = listOf(
         "https://www.google.com/generate_204",
         "https://cp.cloudflare.com/generate_204",
@@ -53,6 +55,7 @@ object Engine {
 
     fun start(a: Activity, s: Server, cfg: String) {
         truncateLog()
+        V2rayConstants.tunMtu = Prefs.mtu
         V2rayController.startV2ray(a, s.name, cfg, blockedApps())
     }
 
@@ -64,12 +67,50 @@ object Engine {
         // notification with icon 0, which Android rejects
         V2rayConfigs.currentConfig.applicationIcon = R.drawable.ic_stat
         V2rayConfigs.currentConfig.applicationName = app.getString(R.string.app_name)
+        V2rayConstants.tunMtu = Prefs.mtu
         V2rayController.StartV2ray(app, s.name, cfg, blockedApps())
     }
 
     /** end to end delay through the RUNNING tunnel, -1 when it does not answer */
     fun connectedDelay(cb: (Long) -> Unit) {
         V2rayController.getConnectedV2rayServerDelay(app, LatencyDelayListener { d -> cb(d) })
+    }
+
+    /**
+     * Download 10 MB through the running tunnel's SOCKS port. This app is outside its own VPN, so the
+     * request goes to the core directly and then out through the server: it measures the proxy path
+     * without tun2socks. Fast here and slow in a browser points at the tun2socks layer, not the server.
+     */
+    fun proxySpeedTest(cb: (Double?, String) -> Unit) {
+        Thread {
+            var mbps: Double? = null
+            var note = ""
+            try {
+                val url = java.net.URL("https://speed.cloudflare.com/__down?bytes=10000000")
+                val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS,
+                    java.net.InetSocketAddress("127.0.0.1", SOCKS_PORT))
+                val c = url.openConnection(proxy) as java.net.HttpURLConnection
+                c.connectTimeout = 10_000
+                c.readTimeout = 20_000
+                val started = System.currentTimeMillis()
+                var bytes = 0L
+                c.inputStream.use { ins ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        bytes += n
+                        if (System.currentTimeMillis() - started > 20_000) break
+                    }
+                }
+                val secs = (System.currentTimeMillis() - started) / 1000.0
+                if (bytes > 0 && secs > 0) mbps = bytes * 8.0 / secs / 1_000_000.0
+                note = String.format("%.1f MB in %.1f s", bytes / 1_000_000.0, secs)
+            } catch (e: Exception) {
+                note = e.message ?: e.toString()
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { cb(mbps, note) }
+        }.start()
     }
 
     // ------------------------------------------------------------------ core log file

@@ -60,12 +60,17 @@ object Prefs {
      * QUIC through it is what a good ping with a bad throughput usually turns out to be.
      */
     var blockQuic: Boolean
-        get() = sp().getBoolean("blockQuic", true)
+        get() = sp().getBoolean("blockQuic", false)
         set(v) { sp().edit().putBoolean("blockQuic", v).apply() }
 
     var mux: Boolean
-        get() = sp().getBoolean("mux", true)
+        get() = sp().getBoolean("mux", false)
         set(v) { sp().edit().putBoolean("mux", v).apply() }
+
+    /** packet size on the tunnel: the tun interface and tun2socks both use it */
+    var mtu: Int
+        get() = Mtu.normalize(sp().getInt("mtu", Mtu.DEFAULT))
+        set(v) { sp().edit().putInt("mtu", Mtu.normalize(v)).apply() }
 
     /** packages that skip the VPN */
     var bypass: Set<String>
@@ -88,7 +93,7 @@ object Prefs {
         set(v) { sp().edit().putString("dnsPrimary", v.trim()).apply() }
 
     var dnsSecondary: String
-        get() = sp().getString("dnsSecondary", "") ?: ""
+        get() = sp().getString("dnsSecondary", "1.0.0.1") ?: "1.0.0.1"
         set(v) { sp().edit().putString("dnsSecondary", v.trim()).apply() }
 
     fun dnsServers(): List<String> = listOf(dnsPrimary, dnsSecondary).map { it.trim() }.filter { it.isNotEmpty() }

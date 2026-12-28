@@ -1353,6 +1353,8 @@ class MainActivity : AppCompatActivity() {
             { Prefs.blockQuic }) { Prefs.blockQuic = it }
         settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",
             { Prefs.detailedLog }) { Prefs.detailedLog = it }
+        settingsRow(c, "MTU", "Packet size on the tunnel: ${Prefs.mtu}. ${Mtu.MIN}-${Mtu.MAX}; 1280 is the safe default on a mobile network, 1400 or 1500 can be faster on a clean one") { showMtuDialog() }
+        settingsRow(c, "Speed test (proxy path)", "Download 10 MB through the running tunnel's SOCKS port, without tun2socks. Fast here and slow in a browser means the tun2socks layer is the limit") { proxySpeedTest() }
 
         c = settingsSection(root, "Certificates")
         settingsSwitch(c, "Unverified certificates",
@@ -1363,7 +1365,7 @@ class MainActivity : AppCompatActivity() {
             { Prefs.autoPin }) { Prefs.autoPin = it }
         settingsSwitch(c, "Fragment", "Split the TLS hello for every server. Reconnect to apply",
             { Prefs.fragment }) { Prefs.fragment = it }
-        settingsSwitch(c, "Multiplexing", "Let one connection carry many requests, so a page does not pay a handshake per request. Not used with Vision. Reconnect to apply",
+        settingsSwitch(c, "Mux (multiplexing)", "Let one connection carry many requests, so a page does not pay a handshake per request. Not used with Vision. Off by default: it shares one connection between streams, which can cap a large download. Reconnect to apply",
             { Prefs.mux }) { Prefs.mux = it }
 
         c = settingsSection(root, "Keep alive")
@@ -1389,6 +1391,76 @@ class MainActivity : AppCompatActivity() {
             checkForUpdates(manual = true)
         }
         settingsRow(c, "About", "Version and core") { showAbout() }
+    }
+
+    /** the tunnel MTU: a slider and the keyboard, both writing the same value */
+    private fun showMtuDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(10), dp(22), 0)
+        }
+        val label = TextView(this).apply {
+            text = Prefs.mtu.toString(); textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.white))
+        }
+        val bar = android.widget.SeekBar(this).apply {
+            max = Mtu.MAX - Mtu.MIN
+            progress = Prefs.mtu - Mtu.MIN
+        }
+        val input = EditText(this).apply {
+            setText(Prefs.mtu.toString())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            setTextColor(getColor(R.color.white))
+        }
+        bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                val v = Mtu.MIN + p
+                label.text = v.toString()
+                if (fromUser) input.setText(v.toString())
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val v = s?.toString()?.toIntOrNull() ?: return
+                val n = Mtu.normalize(v)
+                label.text = n.toString()
+                bar.progress = n - Mtu.MIN
+            }
+        })
+        box.addView(label)
+        box.addView(bar)
+        box.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle("Tunnel MTU")
+            .setMessage("Packet size on the tunnel, ${Mtu.MIN} to ${Mtu.MAX}. Lower is safer on a mobile network; higher can be faster on a clean one. Reconnect to apply.")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Save") { _, _ ->
+                Prefs.mtu = input.text.toString().toIntOrNull() ?: Prefs.mtu
+                buildSettings()
+                toast("MTU ${Prefs.mtu}. Reconnect to apply")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** download through the tunnel's SOCKS port: the same proxy path the phone uses, minus tun2socks */
+    private fun proxySpeedTest() {
+        val wait = AlertDialog.Builder(this).setTitle("Speed test")
+            .setMessage("Downloading 10 MB through the proxy...")
+            .setCancelable(false).create()
+        wait.show()
+        Engine.proxySpeedTest { mbps, note ->
+            wait.dismiss()
+            val text = if (mbps != null) String.format("%.1f Mbps\n%s", mbps, note)
+            else "No answer through the proxy.\n$note\n\nConnect the tunnel first."
+            AlertDialog.Builder(this).setTitle("Speed test").setMessage(text)
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     // ---------------------------------------------------------------- add / edit / delete
