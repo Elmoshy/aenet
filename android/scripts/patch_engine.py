@@ -54,5 +54,9 @@ sub(S, '        builder.addRoute("0.0.0.0", 0);\n',
     '        builder.addRoute("0.0.0.0", 0);\n        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n            builder.addAddress("fdfe:dcba:9876::1", 126);\n            builder.addRoute("::", 0);\n        }\n')
 sub(T, '                "--loglevel", "error"));\n',
     '                "--loglevel", "error"));\n        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n            tun2SocksCommands.add("--netif-ip6addr");\n            tun2SocksCommands.add("fdfe:dcba:9876::2");\n        }\n')
-# the relay refused every UDP flow past the 255th (badvpn's default) and QUIC opens one per connection
-sub(T, '"--enable-udprelay",', '"--enable-udprelay", "--udprelay-max-connections", "512",')
+# the UDP relay is optional: with it off every UDP flow (QUIC, and the tunnel's own DNS) is dropped
+sub(T, '"--enable-udprelay",', '')
+sub(C, "    public static volatile boolean tunIpv6 = true;\n",
+    "    public static volatile boolean tunIpv6 = true;\n    // carry UDP (QUIC, DNS) through the SOCKS5 relay; off drops every UDP flow\n    public static volatile boolean tunUdpRelay = true;\n")
+sub(T, '        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n',
+    '        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunUdpRelay) {\n            tun2SocksCommands.add("--enable-udprelay");\n            tun2SocksCommands.add("--udprelay-max-connections");\n            tun2SocksCommands.add("512");\n        }\n        if (dev.dev7.lib.v2ray.utils.V2rayConstants.tunIpv6) {\n')
