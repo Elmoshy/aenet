@@ -144,6 +144,19 @@ object OutboundBuilder {
  */
 object CoreCompat {
 
+    /**
+     * A transport this core cannot carry, as a sentence the user can act on, or null when the server
+     * is fine. Xray 1.x has no xhttp; 26.x dropped nothing we send. The list is short on purpose: a
+     * wrong "unsupported" hides a server that would have worked.
+     */
+    fun unsupported(s: Server, legacy: Boolean): String? {
+        if (!legacy) return null
+        return when (s.network.lowercase()) {
+            "xhttp" -> "xhttp needs the newer core: this build carries Xray 1.8.23, which has no xhttp transport"
+            else -> null
+        }
+    }
+
     /** true for the 1.x series: nested outbound settings, allowInsecure instead of a pin */
     fun isLegacy(version: String): Boolean {
         val major = Regex("""(\d+)\.(\d+)""").find(version.trim()) ?: return false
