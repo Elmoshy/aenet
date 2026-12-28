@@ -1,6 +1,13 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.3.0]
+### Fixed
+- Android: one place decides the SNI, and it only ever reads the server it is building. `OutboundBuilder.effectiveSni` takes the link's `sni`, else the ws/host the link carries, else the server's own hostname when the core dials its IP; the TLS `serverName` and the REALITY `serverName` both come from it. Nothing falls back to another server or to a shared value, which is what a rejected certificate usually turns out to be.
+
+### Added
+- Android: the log names the SNI of every config the app builds, one line per server (`name: sni … | protocol/network/security | core`), so a wrong name is visible before the core is asked. The proxy speed test logs the server it goes through; it uses the running core's own outbound, so it presents the same SNI as the tunnel.
+
 ## [2.2.9]
 ### Changed
 - Android: the ping in the list is a plain TCP connect to the server's own port, not a request through the tunnel. Through the tunnel the number carried the proxy, multiplexing and the core's queue, so a healthy server could read five seconds. A connect answers in milliseconds and does not enter the tunnel at all.
