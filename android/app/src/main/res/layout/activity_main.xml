@@ -202,7 +202,7 @@
                 android:layout_marginBottom="12dp"
                 android:background="@drawable/bg_card_glass"
                 android:clipToOutline="true"
-                android:elevation="14dp">
+                android:elevation="0dp">
 
                 <!-- a blurred copy of the list behind the card, filled in from code on API 31+ -->
                 <ImageView
