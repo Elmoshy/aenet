@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The floating connect card. Kept translucent on purpose: on API 31+ the app puts a blurred copy of
-     the list behind it (see MainActivity.applyGlass), so the card reads as glass over the servers
-     rather than as a block sitting on top of them. -->
+<!-- The floating connect card. On API 31+ a blurred copy of the list sits behind the content (see
+     MainActivity.applyGlass); the fill is dark enough that nothing behind it stays readable, so the
+     servers scrolling underneath never show through as text or icons. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#A60B0B0B" />
+    <solid android:color="#E60B0B0B" />
     <corners android:radius="28dp" />
 </shape>
