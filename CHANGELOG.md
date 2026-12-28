@@ -1,6 +1,10 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.6]
+### Added
+- Android: a UDP relay switch on the Settings tab, off in this build. Off means tun2socks is started without `--enable-udprelay`, so every UDP flow is dropped: no QUIC, and no DNS through the tunnel either, because the DNS server the tun hands out is only reachable through that relay. TCP keeps working, so this build separates "the SOCKS5 UDP relay is what breaks the tunnel" from everything else. Turn it on to go back to 2.2.5's behaviour.
+
 ## [2.2.5]
 ### Changed
 - Android: this build carries the Xray core the engine module ships, 1.8.23, the one the app ran before the upgrade, with everything else in 2.2.4 (IPv6 through the tunnel, the MTU setting, the Mux and QUIC switches, the proxy speed test). `android/xray.version` says `bundled`.
