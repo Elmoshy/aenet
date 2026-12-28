@@ -72,6 +72,14 @@ object Prefs {
         get() = Mtu.normalize(sp().getInt("mtu", Mtu.DEFAULT))
         set(v) { sp().edit().putInt("mtu", Mtu.normalize(v)).apply() }
 
+    /**
+     * Carry IPv6 through the tunnel. Without it the tun holds an IPv4 address and route only, so an
+     * IPv6 attempt from an app leaves the phone outside the tunnel and a CDN that prefers IPv6 stalls.
+     */
+    var ipv6: Boolean
+        get() = sp().getBoolean("ipv6", true)
+        set(v) { sp().edit().putBoolean("ipv6", v).apply() }
+
     /** packages that skip the VPN */
     var bypass: Set<String>
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()

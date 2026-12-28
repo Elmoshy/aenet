@@ -1354,6 +1354,8 @@ class MainActivity : AppCompatActivity() {
         settingsSwitch(c, "Detailed core log", "Uses more battery. Applies at the next connect",
             { Prefs.detailedLog }) { Prefs.detailedLog = it }
         settingsRow(c, "MTU", "Packet size on the tunnel: ${Prefs.mtu}. ${Mtu.MIN}-${Mtu.MAX}; 1280 is the safe default on a mobile network, 1400 or 1500 can be faster on a clean one") { showMtuDialog() }
+        settingsSwitch(c, "IPv6", "Carry IPv6 through the tunnel, the way the other apps do. Off means IPv6 is left out of the tunnel: an app that prefers it can then stall. Reconnect to apply",
+            { Prefs.ipv6 }) { Prefs.ipv6 = it }
         settingsRow(c, "Speed test (proxy path)", "Download 10 MB through the running tunnel's SOCKS port, without tun2socks. Fast here and slow in a browser means the tun2socks layer is the limit") { proxySpeedTest() }
 
         c = settingsSection(root, "Certificates")
