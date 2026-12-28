@@ -1,6 +1,12 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.9]
+### Changed
+- Android: the ping in the list is a plain TCP connect to the server's own port, not a request through the tunnel. Through the tunnel the number carried the proxy, multiplexing and the core's queue, so a healthy server could read five seconds. A connect answers in milliseconds and does not enter the tunnel at all.
+- Android: a failed server says why. The row shows timeout, refused, cert or reset instead of a bare "fail", and the log keeps the longer sentence. A port that never answers, a refused connection and a rejected certificate are now three different things on screen.
+- Android: the connect card is lighter glass: the blur alone, no stroke layer and no shadow, with a slightly lighter fill.
+
 ## [2.2.8]
 ### Changed
 - Android: multiplexing is on by default again, in the shape the core in this build reads. Xray 1.x keeps mux on the outbound (`mux.enabled`, concurrency 8, `xudpConcurrency` 8), so requests and the tunnel's DNS share a connection instead of each paying a handshake; 26.x keeps `settings.multiplex`. One connection per server instead of one per request is what the ping and the first seconds of a download feel.
