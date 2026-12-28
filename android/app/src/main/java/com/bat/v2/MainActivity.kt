@@ -168,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnMenu).setOnClickListener { showDrawer() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
+        findViewById<View>(R.id.btnDevil).setOnClickListener { quickBest() }
         findViewById<View>(R.id.btnMore).setOnClickListener { showMore(it) }
         findViewById<View>(R.id.filterAll).setOnClickListener { setFilter(false) }
         findViewById<View>(R.id.filterFav).setOnClickListener { setFilter(true) }
@@ -257,7 +258,7 @@ class MainActivity : AppCompatActivity() {
         // text, which is exactly what the user kept seeing, so nothing is drawn behind the card any more:
         // no backdrop copy, no blur, no extra layer to composite on every scroll frame.
         img.visibility = View.GONE
-        card.setBackgroundResource(R.drawable.bg_card_glass)
+        card.setBackgroundResource(R.drawable.bg_card_gray)
         glassHeight = card.height
     }
 
@@ -545,6 +546,9 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- best and recent
     private var connectBestAfterPing = false
+    /** the one-tap button is mid-sequence (disconnect, measure, connect) */
+    private var devilBusy = false
+    private var devilSpin: android.animation.ObjectAnimator? = null
 
     /**
      * A start that never reports CONNECTED used to leave the screen on "Connecting..." for ever: the
@@ -581,10 +585,74 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishConnectBest() {
         connectBestAfterPing = false
+        setDevilBusy(false)
         if (!idle()) return
         val best = servers.filter { (Guard.pings[it.id] ?: -1L) > 0 }.minByOrNull { Guard.pings[it.id]!! }
-        if (best == null) { toast("No server answered"); return }
+        if (best == null) {
+            toast("No server answered the ping, so there is nothing to connect to")
+            return
+        }
+        toast("Fastest: " + ServerBadge.displayName(best.name) + " (" + Guard.pings[best.id] + " ms)")
         connectTo(best.id)
+    }
+
+    /**
+     * The devil button: drop whatever is connected, measure every server, connect the fastest one.
+     * The steps are visible while they happen (the icon turns), and each dead end says what it is:
+     * nothing to measure, a tunnel that would not stop, or no server that answered.
+     */
+    private fun quickBest() {
+        if (devilBusy) return
+        if (servers.isEmpty()) { toast("Add a server first"); return }
+        if (connecting) { toast("Still connecting. Wait a moment, then tap again"); return }
+        devilBusy = true
+        setDevilBusy(true)
+        if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
+            toast("Disconnecting, then measuring every server...")
+            Guard.manualStop()
+            Engine.stop(this)
+            waitForStop(0)
+        } else {
+            toast("Measuring every server...")
+            connectBestAfterPing = true
+            pingAll()
+        }
+    }
+
+    /** the tunnel has to be down before a ping means anything: it runs on its own sockets */
+    private fun waitForStop(tries: Int) {
+        ui.postDelayed({
+            if (isDestroyed || isFinishing) { devilBusy = false; setDevilBusy(false); return@postDelayed }
+            if (Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
+                connectBestAfterPing = true
+                pingAll()
+            } else if (tries >= 40) {
+                devilBusy = false
+                setDevilBusy(false)
+                toast("The tunnel did not stop. Turn it off with the power button, then try again")
+            } else {
+                waitForStop(tries + 1)
+            }
+        }, 200)
+    }
+
+    /** the icon turns while the three steps run, so the tap never looks ignored */
+    private fun setDevilBusy(busy: Boolean) {
+        val v = findViewById<View>(R.id.btnDevil) ?: return
+        if (busy) {
+            v.alpha = 0.55f
+            devilSpin = android.animation.ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f).apply {
+                duration = 900
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                start()
+            }
+        } else {
+            devilSpin?.cancel()
+            devilSpin = null
+            v.rotation = 0f
+            v.alpha = 1f
+        }
     }
 
     private fun connectTo(id: String) {
