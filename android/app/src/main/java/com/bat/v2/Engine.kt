@@ -66,6 +66,7 @@ object Engine {
         truncateLog()
         V2rayConstants.tunMtu = Prefs.mtu
         V2rayConstants.tunIpv6 = Prefs.ipv6
+        V2rayConstants.tunUdpRelay = Prefs.udpRelay
         V2rayController.startV2ray(a, s.name, cfg, blockedApps())
     }
 
@@ -79,6 +80,7 @@ object Engine {
         V2rayConfigs.currentConfig.applicationName = app.getString(R.string.app_name)
         V2rayConstants.tunMtu = Prefs.mtu
         V2rayConstants.tunIpv6 = Prefs.ipv6
+        V2rayConstants.tunUdpRelay = Prefs.udpRelay
         V2rayController.StartV2ray(app, s.name, cfg, blockedApps())
     }
 

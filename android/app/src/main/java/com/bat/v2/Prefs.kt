@@ -80,6 +80,15 @@ object Prefs {
         get() = sp().getBoolean("ipv6", true)
         set(v) { sp().edit().putBoolean("ipv6", v).apply() }
 
+    /**
+     * Carry UDP through the tunnel's SOCKS5 relay. Off means every UDP flow is dropped: no QUIC, and
+     * no DNS either, because the DNS server the tun hands out is only reachable through that relay.
+     * TCP keeps working, so a browser that resolves names itself (DoH) still loads pages.
+     */
+    var udpRelay: Boolean
+        get() = sp().getBoolean("udpRelay", false)
+        set(v) { sp().edit().putBoolean("udpRelay", v).apply() }
+
     /** packages that skip the VPN */
     var bypass: Set<String>
         get() = sp().getStringSet("bypass", emptySet()) ?: emptySet()
