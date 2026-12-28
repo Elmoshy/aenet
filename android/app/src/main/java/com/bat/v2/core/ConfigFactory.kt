@@ -22,7 +22,7 @@ object ConfigFactory {
     fun full(
         s: Server, template: String?, ip: String? = null,
         logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList(),
-        blockQuic: Boolean = false, legacy: Boolean = false
+        blockQuic: Boolean = false, legacy: Boolean = false, blockUdpExceptDns: Boolean = false
     ): String {
         val root = (try { Json.parse(template ?: "") as? Map<String, Any?> } catch (e: Exception) { null }
             ?: Json.parse(FALLBACK_TEMPLATE) as Map<String, Any?>).toMutableMap()
@@ -57,6 +57,19 @@ object ConfigFactory {
                 }
                 root["routing"] = routing
             }
+        }
+        if (blockUdpExceptDns) {
+            // the relay keeps the tunnel's own DNS and nothing else: every other UDP flow (QUIC and
+            // whatever else an app opens) goes to the block outbound, so TCP carries the real traffic
+            val routing = ((root["routing"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+            val rules = (routing["rules"] as? List<Any?>)?.toMutableList() ?: mutableListOf()
+            rules.add(0, linkedMapOf<String, Any?>(
+                "type" to "field", "network" to "udp", "port" to "53", "outboundTag" to "proxy"))
+            rules.add(1, linkedMapOf<String, Any?>(
+                "type" to "field", "network" to "udp", "outboundTag" to "block"))
+            routing["rules"] = rules
+            if (!routing.containsKey("domainStrategy")) routing["domainStrategy"] = "IPIfNonMatch"
+            root["routing"] = routing
         }
         if (blockQuic) {
             // QUIC (UDP 443) is the one flow the tunnel's UDP relay handles badly: one association per
