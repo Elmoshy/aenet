@@ -1,6 +1,16 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.4]
+### Changed
+- Android: the APK carries Xray 26.1.23, the core the app that works on the same server runs. `android/xray.version` names the core; `bundled` keeps the engine module's own libv2ray.aar (Xray 1.8.23). Every downloaded core is checksum pinned, so a changed asset fails the build instead of shipping a different core.
+
+### Fixed
+- Android: the tunnel carried IPv4 only. The tun got an IPv4 address and a default IPv4 route and nothing else, and tun2socks was started without an IPv6 address, so every IPv6 attempt left the phone outside the tunnel: a page loaded over IPv4 while a download or a speed test, which the CDNs serve over IPv6 first, stalled with no error. The tun now also takes `fdfe:dcba:9876::1/126` and a default IPv6 route, and tun2socks is given `--netif-ip6addr fdfe:dcba:9876::2`; the BadVPN build behind it has a full IPv6 path once that address is set.
+
+### Added
+- Android: an IPv6 switch on the Settings tab, on by default, so the next test can put IPv6 back outside the tunnel and compare.
+
 ## [2.2.3]
 ### Changed
 - Android: the defaults now follow the app that works on the same server (NetMod), so the two paths differ only where we know why. Mux is off, the QUIC block is off, the DNS pair is 1.1.1.1 + 1.0.0.1, and the server's own address is still resolved on the local network before the tunnel is entered, the way NetMod does it.
