@@ -23,13 +23,28 @@ object UpdateManager {
     private val LOCAL_SOCKS_PROXY =
         Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 10808))
 
+    /**
+     * The latest stable release. The APK fields are null when the release has no Android asset yet
+     * (a release created before its build finished), which is not an error: the version alone decides
+     * whether there is anything to install.
+     */
     data class Release(
         val version: String,
+        val code: Int,
         val notes: String,
-        val apkName: String,
-        val apkUrl: String,
-        val checksumsUrl: String
+        val apkName: String?,
+        val apkUrl: String?,
+        val checksumsUrl: String?
     )
+
+    /** v2.3.0 -> 230, the same build number the CI writes into versionCode */
+    fun releaseCode(version: String): Int {
+        val p = version.trim().removePrefix("v").substringBefore('-').split('.')
+        val major = p.getOrNull(0)?.toIntOrNull() ?: 0
+        val minor = p.getOrNull(1)?.toIntOrNull() ?: 0
+        val patch = p.getOrNull(2)?.toIntOrNull() ?: 0
+        return major * 100 + minor * 10 + patch
+    }
 
     fun check(context: Context, tryLocalProxy: Boolean = false): Release {
         val json = JSONObject(readUrl(RELEASE_API, tryLocalProxy))
@@ -65,10 +80,11 @@ object UpdateManager {
 
         return Release(
             version = version,
+            code = releaseCode(version),
             notes = json.optString("body"),
-            apkName = apkName ?: throw IllegalStateException("Android APK asset was not found"),
-            apkUrl = apkUrl ?: throw IllegalStateException("Android APK download URL is missing"),
-            checksumsUrl = checksumsUrl ?: throw IllegalStateException("SHA256SUMS.txt was not found")
+            apkName = apkName,
+            apkUrl = apkUrl,
+            checksumsUrl = checksumsUrl
         )
     }
 
@@ -117,20 +133,23 @@ object UpdateManager {
         tryLocalProxy: Boolean = false,
         onProgress: (percent: Int, received: Long, total: Long) -> Unit
     ): File {
-        val checksumText = readUrl(release.checksumsUrl, tryLocalProxy)
+        val apkName = release.apkName ?: throw IllegalStateException("this release has no APK for this phone")
+        val apkUrl = release.apkUrl ?: throw IllegalStateException("this release has no APK for this phone")
+        val checksumsUrl = release.checksumsUrl ?: throw IllegalStateException("this release has no checksum file")
+        val checksumText = readUrl(checksumsUrl, tryLocalProxy)
         val expected = checksumText.lineSequence()
             .mapNotNull { line ->
                 val match = Regex("^([a-fA-F0-9]{64})\\s+\\*?(.+?)\\s*$").find(line)
                 match?.let { it.groupValues[2] to it.groupValues[1].lowercase() }
             }
-            .firstOrNull { it.first == release.apkName }?.second
+            .firstOrNull { it.first == apkName }?.second
             ?: throw IllegalStateException("APK checksum is missing from SHA256SUMS.txt")
 
         val output = File(
             context.cacheDir,
             "aenet-update-${release.version}.apk"
         )
-        val connection = openConnection(release.apkUrl, tryLocalProxy).apply {
+        val connection = openConnection(apkUrl, tryLocalProxy).apply {
             connectTimeout = 15000
             readTimeout = 30000
             instanceFollowRedirects = true

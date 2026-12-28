@@ -770,22 +770,36 @@ class MainActivity : AppCompatActivity() {
         pool.execute {
             try {
                 val release = UpdateManager.check(this@MainActivity, tryLocalProxy = useVpnProxy)
-                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
-                val hasUpdate = UpdateManager.compareVersions(release.version, current) > 0
+                val info = packageManager.getPackageInfo(packageName, 0)
+                val currentCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+                val current = info.versionName ?: currentCode.toString()
                 if (!manual) prefs.edit().putLong("last_check", now).apply()
+                // the build number decides, not the text: v2.3.0 is 230 on both sides
+                val newer = release.code > currentCode
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
-                    if (hasUpdate) showUpdateDialog(release, current)
-                    else if (manual) toast("You're using the latest version")
+                    when {
+                        newer && release.apkUrl != null && release.apkName != null && release.checksumsUrl != null ->
+                            showUpdateDialog(release, current)
+                        newer -> toast("Version ${release.version} is out, but its download is not ready yet")
+                        else -> if (manual) toast("You're on the latest version ($current)")
+                    }
                 }
             } catch (e: Exception) {
                 AppLog.add("update check failed: ${e.message ?: e}")
-                if (manual) runOnUiThread { if (!isDestroyed) toast("Update check failed: ${e.message ?: "network error"}") }
+                if (manual) runOnUiThread {
+                    if (!isDestroyed) toast("Couldn't check for updates right now. Try again in a moment")
+                }
             }
         }
     }
 
-    private fun showUpdateDialog(release: UpdateManager.Release, current: String) {
+    private fun showUpdateDialog(release0: UpdateManager.Release, current: String) {
+        val release = release0.copy(
+            apkName = release0.apkName ?: return,
+            apkUrl = release0.apkUrl ?: return,
+            checksumsUrl = release0.checksumsUrl ?: return
+        )
         val notes = release.notes.ifBlank { "No release notes available" }
         AlertDialog.Builder(this)
             .setTitle("ÆNET update available")
