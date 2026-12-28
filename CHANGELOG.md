@@ -1,9 +1,10 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
-## [2.2.6]
+## [2.2.7]
 ### Added
-- Android: a UDP relay switch on the Settings tab, off in this build. Off means tun2socks is started without `--enable-udprelay`, so every UDP flow is dropped: no QUIC, and no DNS through the tunnel either, because the DNS server the tun hands out is only reachable through that relay. TCP keeps working, so this build separates "the SOCKS5 UDP relay is what breaks the tunnel" from everything else. Turn it on to go back to 2.2.5's behaviour.
+- Android: "Block UDP except DNS" on the Settings tab, on in this build. The relay carries the tunnel's own DNS and nothing else: a rule sends UDP port 53 to the proxy and every other UDP flow to the block outbound, so QUIC and whatever else an app opens over UDP cannot starve the relay while TCP carries the real traffic.
+- Android: a UDP relay switch, on by default. Off starts tun2socks without `--enable-udprelay`; note that this also cuts the tunnel's DNS, which only reaches its server through that relay.
 
 ## [2.2.5]
 ### Changed
