@@ -52,6 +52,10 @@ object Guard {
     private val recoveries = ArrayList<Long>()
     /** a recovery that had to wait because the phone had no network */
     private var waitingForNet = false
+    /** when the speed readings last showed the tunnel moving bytes, and what they said last */
+    private var trafficSeenAt = 0L
+    private var lastDown = ""
+    private var lastUp = ""
 
     // ---- single-flight control. A tunnel start or stop is one operation at a time, there is at most
     // one pending health check and at most one pending recovery, and a recovery never begins while a
@@ -95,7 +99,7 @@ object Guard {
             })
         } catch (e: Exception) { AppLog.add("network callback not available: " + e.message) }
 
-        main.postDelayed(tick, 25_000)
+        main.postDelayed(tick, ReconnectPolicy.PROBE_EVERY_MS)
     }
 
     // ------------------------------------------------------------------ state from the engine service
@@ -111,6 +115,13 @@ object Guard {
         }
         up = ex.getString(V2rayConstants.SERVICE_UPLOAD_SPEED_BROADCAST_EXTRA) ?: ""
         down = ex.getString(V2rayConstants.SERVICE_DOWNLOAD_SPEED_BROADCAST_EXTRA) ?: ""
+        // the service reports a formatted speed once a second; a value that changes and is not zero is
+        // the only honest sign that the tunnel is carrying the user's traffic right now
+        val moving = (down != lastDown && down.isNotBlank() && !down.startsWith("0")) ||
+            (up != lastUp && up.isNotBlank() && !up.startsWith("0"))
+        lastDown = down
+        lastUp = up
+        if (moving) trafficSeenAt = System.currentTimeMillis()
         duration = ex.getString(V2rayConstants.SERVICE_DURATION_BROADCAST_EXTRA) ?: ""
         if (state == V2rayConstants.CONNECTION_STATES.CONNECTED && prev != V2rayConstants.CONNECTION_STATES.CONNECTED) {
             failures = 0; health = 0; waitingForNet = false
@@ -140,7 +151,7 @@ object Guard {
             try {
                 if (state == V2rayConstants.CONNECTION_STATES.CONNECTED) { check("periodic"); Engine.trimLogIfBig() }
             } catch (e: Exception) { /* keep ticking */ }
-            main.postDelayed(this, 25_000)
+            main.postDelayed(this, ReconnectPolicy.PROBE_EVERY_MS)
         }
     }
 
@@ -226,6 +237,13 @@ object Guard {
         if (d > 0) {
             failures = 0; health = 1; backoffMs = 0
             currentId?.let { pings[it] = d }
+        } else if (ReconnectPolicy.busyEnough(trafficSeenAt, System.currentTimeMillis())) {
+            // bytes are still moving: the probe was starved, not the tunnel. Restarting here is exactly
+            // what used to end a speed test, so the failure is not counted and the probe comes back later
+            failures = 0
+            health = 0
+            AppLog.add("health check late ($reason) while traffic flows, not restarting")
+            scheduleCheck(ReconnectPolicy.TRAFFIC_GRACE_MS, "busy")
         } else {
             failures++; health = -1
             AppLog.add("health check failed ($reason) #$failures")
