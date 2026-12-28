@@ -71,15 +71,58 @@ public class V2rayCoreExecutor {
         }
     }
 
-    private void readStats() {
-        for (String item : controller.queryAllOutboundTrafficStats().split(";")) {
-            String[] f = item.split(",");
-            if (f.length != 3 || !(f[0].equals("proxy") || f[0].equals("block"))) continue;
-            try {
-                if (f[1].equals("uplink")) pendingUp += Long.parseLong(f[2]);
-                else pendingDown += Long.parseLong(f[2]);
-            } catch (NumberFormatException ignore) {}
+    /**
+     * Traffic stats, when the core in this APK exposes them. The call was added after Xray 26.1.23, so
+     * it is reached by reflection: the same source compiles against either libv2ray.aar, and a core
+     * without it simply reports no speed instead of failing the build.
+     */
+    private String allOutboundTrafficStats() {
+        try {
+            java.lang.reflect.Method m = controller.getClass().getMethod("queryAllOutboundTrafficStats");
+            Object r = m.invoke(controller);
+            return r == null ? "" : r.toString();
+        } catch (Throwable ignore) {
+            return "";
         }
+    }
+
+    private long lastUp, lastDown;
+
+    /** the same numbers through the per-tag call the 26.1 series has: queryStats(tag, "uplink"|"downlink") */
+    private long tagStat(String tag, String direction) {
+        try {
+            java.lang.reflect.Method m = controller.getClass().getMethod("queryStats", String.class, String.class);
+            Object r = m.invoke(controller, tag, direction);
+            return r instanceof Number ? ((Number) r).longValue() : 0L;
+        } catch (Throwable ignore) {
+            return 0L;
+        }
+    }
+
+    private void readStats() {
+        String all = allOutboundTrafficStats();
+        if (!all.isEmpty()) {
+            for (String item : all.split(";")) {
+                String[] f = item.split(",");
+                if (f.length != 3 || !(f[0].equals("proxy") || f[0].equals("block"))) continue;
+                try {
+                    if (f[1].equals("uplink")) pendingUp += Long.parseLong(f[2]);
+                    else pendingDown += Long.parseLong(f[2]);
+                } catch (NumberFormatException ignore) {}
+            }
+            return;
+        }
+        // older core: the counters are per tag, and a call may hand back a total or a delta, so a
+        // smaller number than last time is taken as the value itself
+        long up = tagStat("proxy", "uplink") + tagStat("block", "uplink");
+        long down = tagStat("proxy", "downlink") + tagStat("block", "downlink");
+        long du = up - lastUp, dd = down - lastDown;
+        if (du < 0) du = up;
+        if (dd < 0) dd = down;
+        lastUp = up;
+        lastDown = down;
+        pendingUp += du;
+        pendingDown += dd;
     }
 
     public synchronized long getDownloadSpeed() {
