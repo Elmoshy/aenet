@@ -489,7 +489,9 @@ class MainActivity : AppCompatActivity() {
         val sig = servers.joinToString(",") { it.id }
         if (sig == autoPingedSet) return
         autoPingedSet = sig
-        servers.toList().forEach { s -> if (Guard.pings[s.id] == null) Pinger.ping(s) }
+        // each measurement brings up a core of its own, so a load starts a few and leaves the rest for
+        // the ping button instead of starting twenty cores on a phone
+        servers.toList().filter { Guard.pings[it.id] == null }.take(6).forEach { Pinger.ping(it) }
     }
 
     private fun showError(msg: String?) {
@@ -1473,7 +1475,7 @@ class MainActivity : AppCompatActivity() {
         var c = settingsSection(root, "Connection")
         settingsRow(c, "Best connection", "Ping every server and connect to the fastest") { connectBest() }
         settingsRow(c, "Recent connections", "Reconnect to a server you used lately") { showRecent() }
-        settingsRow(c, "Handshake all", "TCP connect time to every server, fastest first. Not a round trip through the tunnel") { pingAll() }
+        settingsRow(c, "Ping all", "Bring up each server for one request and time it. Slower, but the number is real") { pingAll() }
         settingsSwitch(c, "Restart automatically", "Restart the tunnel when it stops working",
             { Prefs.autoReconnect }) { Prefs.autoReconnect = it }
         settingsSwitch(c, "Block QUIC", "Send UDP 443 to the block outbound so browsers and video apps use TCP. The tunnel's UDP relay is the slowest part of the path; turn this off if an app that needs QUIC misbehaves. Applies at the next connect",

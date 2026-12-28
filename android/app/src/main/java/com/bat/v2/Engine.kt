@@ -226,7 +226,7 @@ object Engine {
      * cancel() cannot interrupt the native call, so an overrun test keeps running inside the core. Its slot
      * is released only when the call really returns, which keeps the native work bounded at TEST_THREADS.
      */
-    private const val TEST_THREADS = 8
+    private const val TEST_THREADS = 3
     private val testPool = Executors.newFixedThreadPool(TEST_THREADS)
     private val inFlight = AtomicInteger(0)
 
@@ -242,6 +242,26 @@ object Engine {
         return try { f.get(ms, TimeUnit.MILLISECONDS) }
         catch (e: TimeoutException) { throw IllegalStateException("timeout") }
         catch (e: ExecutionException) { throw (e.cause as? Exception) ?: e }
+    }
+
+    /**
+     * Real delay for one server, the way v2rayNG measures it: a temporary core comes up with that
+     * server's own outbound, one HTTP request goes through it, and the core goes away again. Nothing
+     * here touches the tunnel that is running: the inbounds are moved to free ports first, so a test
+     * never fights the live socks port.
+     */
+    fun realDelay(s: Server, budgetMs: Long = 9_000L): Long {
+        val base = buildConfig(s)
+        val root = (Json.parse(base) as? Map<String, Any?>)?.toMutableMap()
+            ?: throw IllegalStateException("the config could not be read")
+        val inbounds = (root["inbounds"] as? List<Any?>)?.mapIndexed { i, item ->
+            val m = (item as? Map<String, Any?>)?.toMutableMap() ?: return@mapIndexed item
+            m["listen"] = "127.0.0.1"
+            m["port"] = 21000 + ((System.nanoTime() / 1000L + i * 7) % 20000).toInt()
+            m
+        }
+        if (inbounds != null) root["inbounds"] = inbounds
+        return measure(Json.write(root), budgetMs = budgetMs, urls = 3)
     }
 
     /** Real delay through the proxy in ms. All test urls share one 5 second budget. */

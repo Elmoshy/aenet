@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
  * comes back later already shows it.
  */
 object Pinger {
-    /** bounded on purpose: testing every server at once heats the phone without finishing sooner */
-    private const val PARALLEL = 4
+    /** bounded on purpose: every measurement brings up its own core, so three at a time is the ceiling */
+    private const val PARALLEL = 3
     private val pool = Executors.newFixedThreadPool(PARALLEL)
     private val ids = Collections.synchronizedSet(mutableSetOf<String>())
     private val main = Handler(Looper.getMainLooper())
@@ -35,7 +35,8 @@ object Pinger {
             var d = -1L
             var err: String? = null
             try {
-                d = Engine.probeDelay(s)
+                d = Engine.realDelay(s)
+                AppLog.add("real delay " + s.name + ": " + d + " ms (HTTP 204)")
             } catch (t: Throwable) {
                 err = t.message ?: t.toString()
             } finally {
@@ -43,7 +44,10 @@ object Pinger {
                 // away must not be able to leave a row stuck on "···"
                 Guard.pings[s.id] = d
                 if (err == null) Guard.pingErrors.remove(s.id)
-                else Guard.pingErrors[s.id] = com.bat.v2.core.FailReason.short(err)
+                else {
+                    Guard.pingErrors[s.id] = com.bat.v2.core.FailReason.short(err)
+                    AppLog.add("real delay " + s.name + ": " + (err ?: "failed"))
+                }
                 ids.remove(s.id)
                 val cb = onUpdate
                 if (cb != null) main.post { cb(s, d, err) }
