@@ -45,6 +45,14 @@ object Engine {
 
     fun init(a: AppCompatActivity) = V2rayController.init(a, R.drawable.ic_stat, a.getString(R.string.app_name))
     fun coreVersion(): String = try { V2rayController.getCoreVersion() } catch (e: Throwable) { "?" }
+
+    /** the 1.x core the engine module ships reads the nested outbound settings; 26.x reads the flat ones */
+    private val legacyCore: Boolean by lazy {
+        val v = coreVersion()
+        val legacy = com.bat.v2.core.CoreCompat.isLegacy(v)
+        AppLog.add("core $v, " + (if (legacy) "nested" else "flat") + " config")
+        legacy
+    }
     fun stop(c: Context) = V2rayController.stopV2ray(c)
 
     // ------------------------------------------------------------------ start
@@ -149,8 +157,8 @@ object Engine {
         val s = withGlobalInsecure(s0).let { if (Prefs.fragment) it.copy(fragment = true) else it }
         var cfg = ConfigFactory.full(s, template(), resolveIp(s.address),
             logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
-            Prefs.blockQuic)
-        if (Prefs.mux && s.flow.isBlank()) cfg = withMux(cfg)
+            Prefs.blockQuic, legacyCore)
+        if (Prefs.mux && s.flow.isBlank() && !legacyCore) cfg = withMux(cfg)
         return cfg
     }
 
@@ -350,7 +358,7 @@ object Engine {
             val g = withGlobalInsecure(server)
             return ConfigFactory.full(g, template(), resolveIp(g.address),
                 logFile().absolutePath, if (Prefs.detailedLog) "info" else "warning", Prefs.dnsServers(),
-                Prefs.blockQuic)
+                Prefs.blockQuic, legacyCore)
         }
 
         val d = try {
