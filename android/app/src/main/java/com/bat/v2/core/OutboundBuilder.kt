@@ -72,9 +72,18 @@ object OutboundBuilder {
 
     private val CERT_HASH = Regex("^[0-9a-f]{64}$")
 
+    /**
+     * The name this server presents in TLS, from the server itself only: the link's sni, else the
+     * ws/host the link carries, else its own hostname when we dialed an IP. Never a value from
+     * another server and never a shared default: a wrong SNI is a rejected certificate.
+     */
+    fun effectiveSni(s: Server, dialedByIp: Boolean): String =
+        s.sni.ifBlank { s.host.ifBlank { if (dialedByIp) s.address else "" } }.trim()
+
     private fun stream(s: Server, dialedByIp: Boolean, legacy: Boolean = false): Map<String, Any?> {
         // when we dial an IP the name must still be sent as SNI / Host
         val fallbackName = if (dialedByIp) s.address else ""
+        val sni = effectiveSni(s, dialedByIp)
         val net = s.network.lowercase().let { if (it == "raw") "tcp" else it }
         val m = linkedMapOf<String, Any?>("network" to net)
         when (net) {
@@ -104,7 +113,7 @@ object OutboundBuilder {
             "tls" -> {
                 m["security"] = "tls"
                 val t = linkedMapOf<String, Any?>()
-                (s.sni.ifBlank { fallbackName }).let { n -> if (n.isNotBlank()) t["serverName"] = n }
+                if (sni.isNotBlank()) t["serverName"] = sni
                 if (s.fp.isNotBlank()) t["fingerprint"] = s.fp
                 if (s.alpn.isNotBlank()) t["alpn"] = s.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 // 26.x removed allowInsecure: a certificate that fails the normal check is accepted
@@ -121,7 +130,7 @@ object OutboundBuilder {
             "reality" -> {
                 m["security"] = "reality"
                 m["realitySettings"] = linkedMapOf(
-                    "serverName" to s.sni, "fingerprint" to s.fp.ifBlank { "chrome" },
+                    "serverName" to (sni.ifBlank { s.sni }), "fingerprint" to s.fp.ifBlank { "chrome" },
                     "publicKey" to s.pbk, "shortId" to s.sid, "spiderX" to s.spx.ifBlank { "/" }
                 )
             }
