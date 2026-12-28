@@ -209,6 +209,9 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         Guard.onChange = { runOnUiThread { render() } }
+        // coming back to the screen is a fresh start: a one-tap run that died with the old screen
+        // must not keep the button out
+        devilBusy = false
         // a measurement that finished while another screen was in front lands here
         Pinger.onUpdate = { s, d, err -> onPingDone(s, d, err) }
         // certificates read in the background after a subscription update land in servers.json
@@ -548,7 +551,6 @@ class MainActivity : AppCompatActivity() {
     private var connectBestAfterPing = false
     /** the one-tap button is mid-sequence (disconnect, measure, connect) */
     private var devilBusy = false
-    private var devilSpin: android.animation.ObjectAnimator? = null
 
     /**
      * A start that never reports CONNECTED used to leave the screen on "Connecting..." for ever: the
@@ -585,7 +587,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishConnectBest() {
         connectBestAfterPing = false
-        setDevilBusy(false)
+        devilBusy = false      // the flag, not just the look: leaving it true killed every later tap
         if (!idle()) return
         val best = servers.filter { (Guard.pings[it.id] ?: -1L) > 0 }.minByOrNull { Guard.pings[it.id]!! }
         if (best == null) {
@@ -602,57 +604,58 @@ class MainActivity : AppCompatActivity() {
      * nothing to measure, a tunnel that would not stop, or no server that answered.
      */
     private fun quickBest() {
-        if (devilBusy) return
+        if (devilBusy) { toast("Still working: measuring the servers"); return }
         if (servers.isEmpty()) { toast("Add a server first"); return }
         if (connecting) { toast("Still connecting. Wait a moment, then tap again"); return }
         devilBusy = true
-        setDevilBusy(true)
-        if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
-            toast("Disconnecting, then measuring every server...")
-            Guard.manualStop()
-            Engine.stop(this)
-            waitForStop(0)
-        } else {
-            toast("Measuring every server...")
-            connectBestAfterPing = true
-            pingAll()
+        // the flag is the only thing that keeps a second tap out. A run that dies without telling us
+        // (a stop that never lands, a ping that never returns) must not leave the button dead for good.
+        ui.postDelayed({
+            if (devilBusy) {
+                endDevil()
+                toast("The one-tap run took too long and was reset")
+            }
+        }, 30_000)
+        try {
+            if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
+                toast("Disconnecting, then measuring every server...")
+                connectBestAfterPing = true
+                Guard.manualStop()
+                Engine.stop(this)
+                waitForStop(0)
+            } else {
+                toast("Measuring every server...")
+                connectBestAfterPing = true
+                pingAll()
+            }
+        } catch (t: Throwable) {
+            connectBestAfterPing = false
+            endDevil()
+            AppLog.add("one-tap failed: " + (t.message ?: t.toString()))
+            toast("Could not run the one-tap sequence")
         }
+    }
+
+    /** the sequence ends here, whatever it did: one tap is allowed again */
+    private fun endDevil() {
+        devilBusy = false
     }
 
     /** the tunnel has to be down before a ping means anything: it runs on its own sockets */
     private fun waitForStop(tries: Int) {
         ui.postDelayed({
-            if (isDestroyed || isFinishing) { devilBusy = false; setDevilBusy(false); return@postDelayed }
+            if (isDestroyed || isFinishing) { endDevil(); return@postDelayed }
             if (Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
                 connectBestAfterPing = true
                 pingAll()
             } else if (tries >= 40) {
-                devilBusy = false
-                setDevilBusy(false)
+                connectBestAfterPing = false
+                endDevil()
                 toast("The tunnel did not stop. Turn it off with the power button, then try again")
             } else {
                 waitForStop(tries + 1)
             }
         }, 200)
-    }
-
-    /** the icon turns while the three steps run, so the tap never looks ignored */
-    private fun setDevilBusy(busy: Boolean) {
-        val v = findViewById<View>(R.id.btnDevil) ?: return
-        if (busy) {
-            v.alpha = 0.55f
-            devilSpin = android.animation.ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f).apply {
-                duration = 900
-                repeatCount = android.animation.ValueAnimator.INFINITE
-                interpolator = android.view.animation.LinearInterpolator()
-                start()
-            }
-        } else {
-            devilSpin?.cancel()
-            devilSpin = null
-            v.rotation = 0f
-            v.alpha = 1f
-        }
     }
 
     private fun connectTo(id: String) {
