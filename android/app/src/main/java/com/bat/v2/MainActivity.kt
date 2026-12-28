@@ -77,6 +77,10 @@ class MainActivity : AppCompatActivity() {
 
     private var connecting = false
     private var connectAttempt = 0
+
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    /** how long a start may stay below CONNECTED before the screen stops waiting for it */
+    private val connectTimeoutMs = 25_000L
     private var listSig = Int.MIN_VALUE
 
     // bottom navigation: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
@@ -258,12 +262,19 @@ class MainActivity : AppCompatActivity() {
         val grey = getColor(R.color.grey)
         val connected = st == V2rayConstants.CONNECTION_STATES.CONNECTED
         val busy = st == V2rayConstants.CONNECTION_STATES.CONNECTING || connecting
+        // the dot next to the state: green connected, white while it comes up, grey off
+        findViewById<ImageView>(R.id.imgStatusDot).backgroundTintList = ColorStateList.valueOf(
+            getColor(when {
+                connected -> if (Guard.health == -1) R.color.warn else R.color.ok
+                busy -> R.color.white
+                else -> R.color.faint
+            }))
         when {
             connected -> {
                 connecting = false
                 val bad = Guard.health == -1
                 tvStatus.text = if (bad) "Connected (no response)" else "Connected"
-                tvStatus.setTextColor(if (bad) getColor(R.color.warn) else white)
+                tvStatus.setTextColor(if (bad) getColor(R.color.warn) else getColor(R.color.ok))
                 // solid green disc while connected, black glyph on it
                 imgPower.setColorFilter(getColor(R.color.bg))
             }
@@ -302,11 +313,11 @@ class MainActivity : AppCompatActivity() {
             imgPowerRing.visibility = View.GONE
         }
         val p = s?.let { Guard.pings[it.id] }
+        // one short line: the card is narrow, the rows below carry the details
         tvSub.text = when {
             s == null -> "No server selected. Tap + to bring one in."
-            connected -> "via ${ServerBadge.displayName(s.name)} · ${s.protocol.uppercase()} · ${s.network}/${s.security}"
-            busy -> "to ${ServerBadge.displayName(s.name)}"
-            else -> "Selected: ${ServerBadge.displayName(s.name)}"
+            busy -> ServerBadge.displayName(s.name)
+            else -> ServerBadge.displayName(s.name) + " · " + s.protocol.uppercase() + " · " + s.network + "/" + s.security
         }
         val metrics = findViewById<View>(R.id.metricsRow)
         if (connected) {
@@ -319,7 +330,6 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(getColor(if (p != null && p > 0) R.color.ok else R.color.grey))
             }
         } else metrics.visibility = View.GONE
-        bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, compact = true, underPing = connected)
         if (tab == 2) renderDiagHeader(s)
         // redraw the list only when something it shows changed (this function also runs every second for the metrics)
         val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size * 7 +
@@ -455,6 +465,7 @@ class MainActivity : AppCompatActivity() {
                     // the monitor service keeps the process (and Guard) alive; starting it here, from the
                     // screen the user just used, is the one place Android always allows it
                     KeepService.start(this)
+                    watchStart(attempt, r.server.name)
                 } catch (e: Exception) {
                     connecting = false
                     Guard.startFailed()
@@ -467,6 +478,28 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- best and recent
     private var connectBestAfterPing = false
+
+    /**
+     * A start that never reports CONNECTED used to leave the screen on "Connecting..." for ever: the
+     * engine can refuse the config before any service exists, and then no broadcast ever arrives. Once
+     * the timeout passes the screen goes back to Disconnected and says what the core logged, so the
+     * next tap is a fresh attempt instead of a stuck Cancel.
+     */
+    private fun watchStart(attempt: Int, name: String) {
+        ui.postDelayed({
+            if (isDestroyed || isFinishing || attempt != connectAttempt || !connecting) return@postDelayed
+            if (Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTED) return@postDelayed
+            connecting = false
+            Guard.startFailed()
+            Guard.manualStop()
+            Engine.stop(this)
+            AppLog.add("$name: no CONNECTED state after ${connectTimeoutMs / 1000}s, stopped waiting")
+            val tail = Engine.readLogTail(700).trim()
+            showError("The tunnel did not start. Core log:\n" + tail.ifBlank { "(empty)" })
+            toast("Could not connect: the tunnel did not start")
+            render()
+        }, connectTimeoutMs)
+    }
 
     private fun idle() = !connecting && Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED
 
@@ -921,7 +954,6 @@ class MainActivity : AppCompatActivity() {
         line("Host checker", 16f) { askCheckHost() }
         line("DNS changer", 16f) { showDnsChanger() }
         line("Show logs", 16f) { showLog() }
-        line("Settings", 16f) { showTab(3) }
         line("About", 16f) { showAbout() }
         line("Share app", 16f) {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
