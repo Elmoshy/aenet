@@ -24,6 +24,13 @@ object ReconnectPolicy {
     const val START_WATCHDOG_MS = 20_000L
 
     /**
+     * How often a live tunnel is probed. The probe is one request through the tunnel, so it costs
+     * traffic of its own; at 25 s it ran 144 requests an hour on the same path as the user's traffic,
+     * and three failures are needed before anything happens, so a slower beat costs little.
+     */
+    const val PROBE_EVERY_MS = 45_000L
+
+    /**
      * How long to wait before a recovery may start, or -1 when it may start now.
      * [lastRecoverAt] is 0 when nothing has been recovered yet.
      */
@@ -36,6 +43,18 @@ object ReconnectPolicy {
     /** the delay to use after a failed attempt: 15s, 30s, 60s ... capped at [MAX_BACKOFF_MS] */
     fun nextBackoff(current: Long): Long =
         if (current <= 0L) FIRST_BACKOFF_MS else minOf(current * 2, MAX_BACKOFF_MS)
+
+    /**
+     * A probe that comes back empty while the tunnel is still moving the user's bytes is a busy tunnel,
+     * not a dead one: a speed test or a large download starves a small probe for as long as it runs, and
+     * restarting the tunnel there is what ends the transfer. Traffic seen inside this window wins over a
+     * failed probe.
+     */
+    const val TRAFFIC_GRACE_MS = 20_000L
+
+    /** true when traffic moved recently enough that a failed probe must not count as a drop */
+    fun busyEnough(trafficSeenAt: Long, now: Long): Boolean =
+        trafficSeenAt > 0L && now - trafficSeenAt < TRAFFIC_GRACE_MS
 
     /** false while the tunnel is inside its warm-up window, when a probe says nothing about it */
     fun probeCounts(connectedAt: Long, now: Long): Boolean =
