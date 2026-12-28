@@ -2,6 +2,11 @@
 All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [2.3.0]
+### Changed
+- Android: the list measures its servers when it loads instead of waiting for the ping button, so no row sits on "- ms" after the list appears; a row that fails says why (timeout, refused) rather than a dash.
+- Android: the connect card reports the speed the tunnel actually moves. The core in this build (Xray 1.8.23) answers its own stats query with 0, so the card read 0.0 B/s for a whole session; the number now comes from the bytes this app's own socket moves each second, and the engine's number is used whenever it is real.
+- Android: the floating card is opaque (#0B0B0B). At 90% plus a blur the server names scrolling underneath still read through, so the backdrop copy and its blur are gone: nothing behind the card can read through, and nothing is composited on every scroll frame.
+
 ### Fixed
 - Android: one place decides the SNI, and it only ever reads the server it is building. `OutboundBuilder.effectiveSni` takes the link's `sni`, else the ws/host the link carries, else the server's own hostname when the core dials its IP; the TLS `serverName` and the REALITY `serverName` both come from it. Nothing falls back to another server or to a shared value, which is what a rejected certificate usually turns out to be.
 
