@@ -5,4 +5,4 @@
 #   26.12.22 - the same, newer. Removed settings.vnext and the legacy mux object.
 #   bundled  - whatever libv2ray.aar the engine module ships (Xray 1.8.23): the core the app ran
 #              before the upgrade. Nothing is downloaded; the config has to use the nested form.
-26.1.23
+bundled
