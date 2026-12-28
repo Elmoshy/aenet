@@ -21,7 +21,8 @@ object ConfigFactory {
     @Suppress("UNCHECKED_CAST")
     fun full(
         s: Server, template: String?, ip: String? = null,
-        logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList()
+        logPath: String? = null, logLevel: String = "warning", dnsServers: List<String> = emptyList(),
+        blockQuic: Boolean = false
     ): String {
         val root = (try { Json.parse(template ?: "") as? Map<String, Any?> } catch (e: Exception) { null }
             ?: Json.parse(FALLBACK_TEMPLATE) as Map<String, Any?>).toMutableMap()
@@ -56,6 +57,18 @@ object ConfigFactory {
                 }
                 root["routing"] = routing
             }
+        }
+        if (blockQuic) {
+            // QUIC (UDP 443) is the one flow the tunnel's UDP relay handles badly: one association per
+            // flow, small buffers, no window tuning. Sending it to the block outbound makes a browser or
+            // a video app open a TCP connection instead, which goes through the fast path.
+            val routing = ((root["routing"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+            val rules = (routing["rules"] as? List<Any?>)?.toMutableList() ?: mutableListOf()
+            rules.add(0, linkedMapOf<String, Any?>(
+                "type" to "field", "network" to "udp", "port" to "443", "outboundTag" to "block"))
+            routing["rules"] = rules
+            if (!routing.containsKey("domainStrategy")) routing["domainStrategy"] = "IPIfNonMatch"
+            root["routing"] = routing
         }
         return Json.write(root)
     }
