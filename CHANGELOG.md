@@ -2,9 +2,13 @@
 All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [2.3.0]
+### Added
+- Android: a one-tap button in the header (a line-art devil). It disconnects what is running, measures every server, and connects the fastest one; the icon turns while the three steps run, and a dead end says which one it hit (nothing to measure, a tunnel that would not stop, or no server that answered). The plain ping button next to it is unchanged.
+
 ### Changed
 - Android: the list measures its servers when it loads instead of waiting for the ping button, so no row sits on "- ms" after the list appears; a row that fails says why (timeout, refused) rather than a dash.
 - Android: the connect card reports the speed the tunnel actually moves. The core in this build (Xray 1.8.23) answers its own stats query with 0, so the card read 0.0 B/s for a whole session; the number now comes from the bytes this app's own socket moves each second, and the engine's number is used whenever it is real.
+- Android: the floating card is a narrower grey panel, lifted clear of the tabs. It was full width and dark enough to read as one more action button next to the green ones, so it is narrower, sits higher and carries a grey fill; it stays opaque, so nothing behind it shows through.
 - Android: the floating card is opaque (#0B0B0B). At 90% plus a blur the server names scrolling underneath still read through, so the backdrop copy and its blur are gone: nothing behind the card can read through, and nothing is composited on every scroll frame.
 
 ### Fixed
