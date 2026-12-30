@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(1_000_000) }
                 importText(text ?: "")
-            } catch (e: Exception) { toast(getString(R.string.toast_cannot_read_file)) } }
+            } catch (e: Exception) { toast(getString(R.string.toast_cannot_read_file)) }
         }
     }
 
