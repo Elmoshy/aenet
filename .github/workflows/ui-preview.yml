@@ -58,11 +58,13 @@ jobs:
           set -euo pipefail
           adb shell wm size 720x1280
           adb shell wm density 320
-          adb shell am instrument -w -r -e profile small com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument -w -r -e profile small-en -e locale en com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument -w -r -e profile small-ar -e locale ar com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
 
           adb shell wm size 1440x3200
           adb shell wm density 480
-          adb shell am instrument -w -r -e profile large com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument -w -r -e profile large-en -e locale en com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument -w -r -e profile large-ar -e locale ar com.bat.v2.test/androidx.test.runner.AndroidJUnitRunner
 
           mkdir -p "$RUNNER_TEMP/aenet-screenshots" "$GITHUB_WORKSPACE/ui-preview"
           adb pull /sdcard/Android/data/com.bat.v2/files/ui-preview "$RUNNER_TEMP/aenet-screenshots"
