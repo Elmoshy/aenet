@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group
+        android:id="@+id/group_sections"
+        android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_subscriptions"
+            android:checkable="true"
+            android:icon="@drawable/ic_subs"
+            android:title="@string/subscriptions" />
+        <item
+            android:id="@+id/nav_diagnose"
+            android:checkable="true"
+            android:icon="@drawable/ic_diagnose"
+            android:title="@string/diagnostics" />
+        <item
+            android:id="@+id/nav_settings"
+            android:checkable="true"
+            android:icon="@drawable/ic_settings"
+            android:title="@string/settings" />
+    </group>
+    <group android:id="@+id/group_tools">
+        <item android:id="@+id/action_core_log" android:title="@string/drawer_core_log" />
+        <item android:id="@+id/action_bypass_apps" android:title="@string/drawer_bypass_apps" />
+        <item android:id="@+id/action_delete_all_servers" android:title="@string/drawer_delete_all_servers" />
+        <item android:id="@+id/action_about" android:title="@string/drawer_about" />
+        <item android:id="@+id/action_check_updates" android:title="@string/drawer_check_updates" />
+    </group>
+</menu>
