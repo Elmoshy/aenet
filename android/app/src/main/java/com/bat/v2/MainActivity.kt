@@ -25,7 +25,6 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -36,7 +35,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
 import androidx.core.widget.NestedScrollView
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Diagnose
@@ -47,6 +48,7 @@ import com.bat.v2.core.SubAutoUpdate
 import com.bat.v2.core.Subscription
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.navigation.NavigationView
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
@@ -66,6 +68,8 @@ class MainActivity : AppCompatActivity() {
     private val visible = mutableListOf<Server>()
     private lateinit var adapter: ServerAdapter
     private lateinit var rv: RecyclerView
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var drawerNavigation: NavigationView
     private var scrollToTopAfterPing = false
 
     private lateinit var tvStatus: TextView
@@ -79,7 +83,7 @@ class MainActivity : AppCompatActivity() {
     private var connectAttempt = 0
     private var listSig = Int.MIN_VALUE
 
-    // bottom navigation: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
+    // active section: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
     private var tab = 0
     private var favOnly = false
     private var diagRunning = false
@@ -105,6 +109,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        drawerLayout = findViewById(R.id.drawerRoot)
+        drawerNavigation = findViewById(R.id.navigationView)
         store = Store(this)
         Engine.init(this)
 
@@ -143,19 +149,33 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
-        findViewById<View>(R.id.btnMore).setOnClickListener { showMore(it) }
+        findViewById<View>(R.id.btnMore).setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
+        drawerNavigation.setNavigationItemSelectedListener { item ->
+            drawerLayout.closeDrawer(GravityCompat.START)
+            when (item.itemId) {
+                R.id.nav_subscriptions -> showTab(1)
+                R.id.nav_diagnose -> showTab(2)
+                R.id.nav_settings -> showTab(3)
+                R.id.action_core_log -> showLog()
+                R.id.action_bypass_apps -> pickBypassApps()
+                R.id.action_delete_all_servers -> confirmDeleteAll()
+                R.id.action_about -> showAbout()
+                R.id.action_check_updates -> checkForUpdates(manual = true)
+            }
+            true
+        }
         findViewById<View>(R.id.filterAll).setOnClickListener { setFilter(false) }
         findViewById<View>(R.id.filterFav).setOnClickListener { setFilter(true) }
-        findViewById<View>(R.id.navServers).setOnClickListener { showTab(0) }
-        findViewById<View>(R.id.navSubs).setOnClickListener { showTab(1) }
-        findViewById<View>(R.id.navDiag).setOnClickListener { showTab(2) }
-        findViewById<View>(R.id.navSettings).setOnClickListener { showTab(3) }
         findViewById<View>(R.id.btnAddSub).setOnClickListener { addSubscription() }
         findViewById<View>(R.id.btnUpdateSubs).setOnClickListener { updateSubs(null, silent = false) }
         findViewById<View>(R.id.btnDiagRun).setOnClickListener { runDiagnose() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (tab != 0) showTab(0) else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                when {
+                    drawerLayout.isDrawerOpen(GravityCompat.START) -> drawerLayout.closeDrawer(GravityCompat.START)
+                    tab != 0 -> showTab(0)
+                    else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                }
             }
         })
 
@@ -290,9 +310,9 @@ class MainActivity : AppCompatActivity() {
             imgPowerRing.visibility = View.GONE
         }
         val p = s?.let { Guard.pings[it.id] }
+        tvSub.visibility = if (connected) View.GONE else View.VISIBLE
         tvSub.text = when {
             s == null -> "No server selected. Tap + to bring one in."
-            connected -> "via ${ServerBadge.displayName(s.name)} · ${s.protocol.uppercase()} · ${s.network}/${s.security}"
             busy -> "to ${ServerBadge.displayName(s.name)}"
             else -> "Selected: ${ServerBadge.displayName(s.name)}"
         }
@@ -318,21 +338,13 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- navigation
     private fun showTab(t: Int) {
         tab = t
+        drawerNavigation.menu.findItem(R.id.nav_subscriptions).isChecked = t == 1
+        drawerNavigation.menu.findItem(R.id.nav_diagnose).isChecked = t == 2
+        drawerNavigation.menu.findItem(R.id.nav_settings).isChecked = t == 3
         findViewById<View>(R.id.pageServers).visibility = if (t == 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.pageSubs).visibility = if (t == 1) View.VISIBLE else View.GONE
         findViewById<View>(R.id.pageDiag).visibility = if (t == 2) View.VISIBLE else View.GONE
         findViewById<View>(R.id.pageSettings).visibility = if (t == 3) View.VISIBLE else View.GONE
-        val navs = listOf(
-            Triple(R.id.navServersIcon, R.id.navServersText, 0),
-            Triple(R.id.navSubsIcon, R.id.navSubsText, 1),
-            Triple(R.id.navDiagIcon, R.id.navDiagText, 2),
-            Triple(R.id.navSettingsIcon, R.id.navSettingsText, 3)
-        )
-        for ((iconId, textId, i) in navs) {
-            val c = getColor(if (i == t) R.color.white else R.color.grey)
-            findViewById<ImageView>(iconId).setColorFilter(c)
-            findViewById<TextView>(textId).setTextColor(c)
-        }
         when (t) {
             1 -> refreshSubsPage()
             2 -> renderDiag()
@@ -552,26 +564,6 @@ class MainActivity : AppCompatActivity() {
                 }, "Send server"))
             }
             .setNegativeButton("Close", null).show()
-    }
-
-    // ---------------------------------------------------------------- more menu
-    private fun showMore(anchor: View) {
-        val items = listOf(
-            "Core log", "Apps that bypass the VPN", "Delete all servers", "About", "Check for updates"
-        )
-        val m = PopupMenu(this, anchor)
-        items.forEachIndexed { i, t -> m.menu.add(0, i, i, t) }
-        m.setOnMenuItemClickListener {
-            when (it.itemId) {
-                0 -> showLog()
-                1 -> pickBypassApps()
-                2 -> confirmDeleteAll()
-                3 -> showAbout()
-                4 -> checkForUpdates(manual = true)
-            }
-            true
-        }
-        m.show()
     }
 
     private fun showAbout() = showText("About",
