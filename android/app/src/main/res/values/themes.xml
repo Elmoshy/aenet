@@ -10,6 +10,7 @@
         <item name="colorOnSurface">@color/white</item>
         <item name="android:textColor">@color/white</item>
         <item name="android:textColorHint">@color/grey</item>
+        <item name="android:fontFamily">@font/app_body</item>
         <item name="alertDialogTheme">@style/Theme.Bat.Dialog</item>
     </style>
     <style name="Theme.Bat.Dialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
