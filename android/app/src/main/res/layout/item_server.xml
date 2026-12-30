@@ -7,9 +7,9 @@
     android:background="@drawable/bg_card"
     android:orientation="vertical"
     android:paddingStart="16dp"
-    android:paddingTop="15dp"
+    android:paddingTop="4dp"
     android:paddingEnd="16dp"
-    android:paddingBottom="13dp">
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -40,6 +40,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="@font/app_display"
             android:maxLines="1"
             android:textColor="@color/white"
             android:textSize="16sp"
@@ -50,7 +51,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Favorite"
+            android:contentDescription="@string/favorite"
             android:padding="8dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_star"
@@ -60,7 +61,7 @@
             android:id="@+id/tvPing"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:fontFamily="@font/app_value"
             android:textColor="@color/grey"
             android:textSize="13.5sp"
             android:textStyle="bold" />
@@ -88,7 +89,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:fontFamily="monospace"
+            android:fontFamily="@font/archivo_regular"
             android:maxLines="1"
             android:textColor="@color/grey"
             android:textSize="11.5sp" />
@@ -130,30 +131,21 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- actions only on the selected card, like the approved design -->
-    <View
-        android:id="@+id/actionsDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="8dp"
-        android:background="#1E1E1E"
-        android:visibility="gone" />
-
+    <!-- Keep actions visible after the server details with no expandable blank area. -->
     <LinearLayout
         android:id="@+id/rowActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="end"
-        android:orientation="horizontal"
-        android:visibility="gone">
+        android:layout_marginTop="2dp"
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
 
         <ImageButton
             android:id="@+id/btnRowPing"
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="ping"
+            android:contentDescription="@string/ping_server"
             android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_ping" />
@@ -163,7 +155,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="share"
+            android:contentDescription="@string/share_server"
             android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_share" />
@@ -173,7 +165,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="edit"
+            android:contentDescription="@string/edit_server"
             android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_edit" />
@@ -183,9 +175,10 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="delete"
+            android:contentDescription="@string/delete_server"
             android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_delete" />
     </LinearLayout>
+
 </LinearLayout>
