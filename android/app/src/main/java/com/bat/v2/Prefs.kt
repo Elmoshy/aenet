@@ -53,6 +53,15 @@ object Prefs {
         get() = sp().getBoolean("keepAlive", true)
         set(v) { sp().edit().putBoolean("keepAlive", v).apply() }
 
+    /** Keep the intent to reconnect after a process crash, but not after a reboot. */
+    var reconnectAfterCrash: Boolean
+        get() = sp().getBoolean("reconnectAfterCrash", false)
+        set(v) { sp().edit().putBoolean("reconnectAfterCrash", v).apply() }
+
+    var lastConnectedElapsed: Long
+        get() = sp().getLong("lastConnectedElapsed", 0L)
+        set(v) { sp().edit().putLong("lastConnectedElapsed", v).apply() }
+
     /** reconnect to the last server after the phone restarts */
     var startOnBoot: Boolean
         get() = sp().getBoolean("startOnBoot", false)

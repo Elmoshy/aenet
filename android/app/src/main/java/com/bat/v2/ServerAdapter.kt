@@ -35,7 +35,6 @@ class ServerAdapter(
         val certText: TextView = v.findViewById(R.id.tvCert)
         val ping: TextView = v.findViewById(R.id.tvPing)
         val favorite: ImageButton = v.findViewById(R.id.btnFavorite)
-        val divider: View = v.findViewById(R.id.actionsDivider)
         val actions: View = v.findViewById(R.id.rowActions)
         val pingBtn: ImageButton = v.findViewById(R.id.btnRowPing)
         val share: ImageButton = v.findViewById(R.id.btnShare)
@@ -58,11 +57,12 @@ class ServerAdapter(
         h.badge.setCountryCode(code)
         h.liveDot.visibility = if (s.id == connectedId()) View.VISIBLE else View.GONE
         h.name.text = ServerBadge.displayName(s.name)
+        h.name.typeface = AppFonts.display(ctx)
         h.proto.text = s.protocol.uppercase()
         h.host.text = "${s.address}:${s.port}"
-        h.net.text = "${s.network}/${s.security}" + if (s.fragment) " · frag" else ""
+        h.net.text = "${s.network}/${s.security}" + if (s.fragment) " · " + ctx.getString(R.string.fragment) else ""
 
-        val cert = CertUi.of(s)
+        val cert = CertUi.of(ctx, s)
         h.certChip.setBackgroundResource(cert.bgRes)
         h.certIcon.setImageResource(cert.iconRes)
         h.certIcon.setColorFilter(ctx.getColor(cert.colorRes))
@@ -70,10 +70,11 @@ class ServerAdapter(
         h.certText.setTextColor(ctx.getColor(cert.colorRes))
 
         h.favorite.setColorFilter(ctx.getColor(if (s.favorite) R.color.white else R.color.faint))
-        h.favorite.contentDescription = if (s.favorite) "Remove from favorites" else "Add to favorites"
+        h.favorite.contentDescription = ctx.getString(if (s.favorite) R.string.remove_from_favorites else R.string.add_to_favorites)
         h.favorite.setOnClickListener { onFavorite(s) }
 
         val p = pings[s.id]
+        h.ping.typeface = AppFonts.value(ctx)
         when {
             p == null -> { h.ping.text = "- ms"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             p > 0 -> {
@@ -82,12 +83,11 @@ class ServerAdapter(
                 h.ping.setTextColor(ctx.getColor(R.color.ok))
             }
             p == -2L -> { h.ping.text = "···"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
-            else -> { h.ping.text = "fail"; h.ping.setTextColor(ctx.getColor(R.color.err)) }
+            else -> { h.ping.text = ctx.getString(R.string.server_fail); h.ping.setTextColor(ctx.getColor(R.color.err)) }
         }
 
         h.card.setBackgroundResource(if (selected) R.drawable.bg_card_selected else R.drawable.bg_card)
-        h.divider.visibility = if (selected) View.VISIBLE else View.GONE
-        h.actions.visibility = if (selected) View.VISIBLE else View.GONE
+        h.actions.visibility = View.VISIBLE
         h.card.setOnClickListener { onSelect(s) }
         h.pingBtn.setOnClickListener { onPing(s) }
         h.share.setOnClickListener { onShare(s) }

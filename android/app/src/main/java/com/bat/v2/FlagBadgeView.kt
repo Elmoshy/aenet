@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.res.ResourcesCompat
 import com.bat.v2.core.FlagSpecs
 import kotlin.math.cos
 import kotlin.math.min
@@ -37,7 +38,7 @@ class FlagBadgeView @JvmOverloads constructor(
         strokeJoin = Paint.Join.MITER
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = ResourcesCompat.getFont(context, R.font.app_value) ?: Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
         textSize = 10.5f * density
         letterSpacing = 0.02f

@@ -143,9 +143,9 @@ object SubUpdater {
     fun showIntervalPicker(activity: Activity, onPicked: () -> Unit) {
         val options = SubAutoUpdate.OPTIONS_HOURS
         AlertDialog.Builder(activity)
-            .setTitle("Auto-update subscriptions")
+            .setTitle(activity.getString(com.bat.v2.R.string.auto_update_subscriptions))
             .setSingleChoiceItems(
-                options.map { SubAutoUpdate.label(it) }.toTypedArray(),
+                options.map { SubAutoUpdate.localizedLabel(activity, it) }.toTypedArray(),
                 options.indexOf(Prefs.subAutoUpdateHours)
             ) { dialog, which ->
                 Prefs.subAutoUpdateHours = options[which]
@@ -153,7 +153,7 @@ object SubUpdater {
                 reschedule()   // a shorter interval can make subscriptions due right away
                 onPicked()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(activity.getString(com.bat.v2.R.string.cancel), null)
             .show()
     }
 }

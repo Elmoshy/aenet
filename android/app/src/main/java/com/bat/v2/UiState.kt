@@ -18,45 +18,49 @@ object CertUi {
     class State(val short: String, val long: String, val badge: String, val description: String,
                 val colorRes: Int, val bgRes: Int, val iconRes: Int)
 
-    fun of(s: Server): State = when {
-        s.security == "reality" ->
-            State("Reality", "REALITY · no certificate check", "Reality",
-                "REALITY: no certificate check",
-                R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+    fun of(context: android.content.Context, s: Server): State = when {
+        s.security == "reality" -> {
+            val label = context.getString(R.string.cert_reality_label)
+            val detail = context.getString(R.string.cert_reality_detail)
+            State(label, detail, label, detail, R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+        }
         s.security != "tls" ->
-            if (s.protocol == "ss")
-                State("Cipher", "Encrypted by the Shadowsocks cipher", "Cipher",
-                    "Encrypted by the Shadowsocks cipher: no TLS certificate",
-                    R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
-            else
-                State("No TLS", "No TLS encryption", "No TLS",
-                    "No TLS encryption",
-                    R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
-        s.pin.isNotBlank() ->
-            State("Pinned cert", "Certificate pinned", "Pinned",
-                "Certificate pinned",
-                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
-        s.insecure ->
-            State("No cert check", "Certificate check skipped: the link asks for it", "No cert",
-                "Certificate check skipped: this server was added with allowInsecure",
-                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
-        s.vcn.isNotBlank() ->
-            State("Verified by name", "Certificate verified by name", "Verified",
-                "Certificate verified by name",
-                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
-        Prefs.allowUnverified ->
-            State("No cert check", "Certificate check skipped for every server in Settings", "No cert",
-                "Certificate check skipped: the Unverified certificates switch in Settings is on",
-                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
-        s.autoPin || Prefs.autoPin ->
-            State("Unverified cert · allowed", "Unverified certificate · allowed by your setting", "U·A",
-                "U·A, Unverified Allowed: the certificate could not be verified, " +
-                    "and the connection is allowed anyway",
-                R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
-        else ->
-            State("Cert check on", "Certificate check on", "Cert on",
-                "Certificate check is on",
-                R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+            if (s.protocol == "ss") {
+                val label = context.getString(R.string.cert_cipher_label)
+                val detail = context.getString(R.string.cert_cipher_detail)
+                State(label, detail, label, detail, R.color.grey2, R.drawable.bg_chip_neutral, R.drawable.ic_shield)
+            } else {
+                val label = context.getString(R.string.cert_no_tls_label)
+                val detail = context.getString(R.string.cert_no_tls_detail)
+                State(label, detail, label, detail, R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+            }
+        s.pin.isNotBlank() -> {
+            val label = context.getString(R.string.cert_pinned_label)
+            val detail = context.getString(R.string.cert_pinned_detail)
+            State(label, detail, label, detail, R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        }
+        s.insecure -> State(context.getString(R.string.cert_no_check_label),
+            context.getString(R.string.cert_link_insecure_detail), context.getString(R.string.cert_no_check_label),
+            context.getString(R.string.cert_link_insecure_accessibility),
+            R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+        s.vcn.isNotBlank() -> {
+            val label = context.getString(R.string.cert_verified_label)
+            val detail = context.getString(R.string.cert_verified_detail)
+            State(label, detail, label, detail, R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        }
+        Prefs.allowUnverified -> State(context.getString(R.string.cert_no_check_label),
+            context.getString(R.string.cert_settings_insecure_detail), context.getString(R.string.cert_no_check_label),
+            context.getString(R.string.cert_settings_insecure_accessibility),
+            R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+        s.autoPin || Prefs.autoPin -> State(context.getString(R.string.cert_unverified_allowed_label),
+            context.getString(R.string.cert_unverified_allowed_detail), context.getString(R.string.cert_unverified_allowed_badge),
+            context.getString(R.string.cert_unverified_allowed_accessibility),
+            R.color.warn, R.drawable.bg_chip_warn, R.drawable.ic_shield_alert)
+        else -> {
+            val label = context.getString(R.string.cert_check_on_label)
+            val detail = context.getString(R.string.cert_check_on_detail)
+            State(label, detail, label, detail, R.color.ok, R.drawable.bg_chip_ok, R.drawable.ic_shield)
+        }
     }
 }
 
