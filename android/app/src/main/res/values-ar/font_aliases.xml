@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="app_body" type="font">@font/almarai_regular</item>
+    <item name="app_display" type="font">@font/almarai_extrabold</item>
+    <item name="app_value" type="font">@font/archivo_expanded_bold</item>
+</resources>
