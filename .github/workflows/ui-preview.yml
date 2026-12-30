@@ -1,6 +1,8 @@
 name: UI preview screenshots
 
 on:
+  push:
+    branches: [fix/aenet-ui-preview]
   workflow_dispatch:
 
 permissions:
