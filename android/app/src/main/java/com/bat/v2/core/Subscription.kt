@@ -53,6 +53,50 @@ object SubAutoUpdate {
     fun due(subs: List<Subscription>, now: Long, hours: Int): List<Subscription> =
         subs.filter { isDue(it.updated, now, hours) }
 
+    fun localizedLabel(context: android.content.Context, hours: Int): String = when (val h = normalize(hours)) {
+        0 -> context.getString(com.bat.v2.R.string.interval_off)
+        1 -> context.getString(com.bat.v2.R.string.interval_every_hour)
+        else -> context.getString(com.bat.v2.R.string.interval_every_hours, h)
+    }
+
+    fun localizedAgo(context: android.content.Context, ts: Long, now: Long): String {
+        if (ts <= 0L) return context.getString(com.bat.v2.R.string.never)
+        val mins = (now - ts) / 60_000L
+        return when {
+            mins < 1 -> context.getString(com.bat.v2.R.string.time_just_now)
+            mins < 60 -> context.getString(com.bat.v2.R.string.time_minutes_ago, mins)
+            mins < 24 * 60 -> context.getString(com.bat.v2.R.string.time_hours_ago, mins / 60)
+            else -> context.getString(com.bat.v2.R.string.time_days_ago, mins / (24 * 60))
+        }
+    }
+
+    fun localizedInFuture(context: android.content.Context, ts: Long, now: Long): String {
+        val mins = (ts - now + 59_999L) / 60_000L
+        return when {
+            mins < 60 -> context.getString(com.bat.v2.R.string.time_in_minutes, maxOf(mins, 1))
+            mins < 24 * 60 -> context.getString(com.bat.v2.R.string.time_in_hours, mins / 60)
+            else -> context.getString(com.bat.v2.R.string.time_in_days, mins / (24 * 60))
+        }
+    }
+
+    fun localizedSummary(context: android.content.Context, subs: List<Subscription>, now: Long, hours: Int): String {
+        val h = normalize(hours)
+        if (h == 0) return context.getString(com.bat.v2.R.string.summary_off)
+        val head = localizedLabel(context, h)
+        if (subs.isEmpty()) return context.getString(com.bat.v2.R.string.summary_no_subs, head)
+        val last = subs.maxOf { it.updated }
+        val lastPart = if (last > 0L)
+            context.getString(com.bat.v2.R.string.summary_last_updated, localizedAgo(context, last, now))
+        else context.getString(com.bat.v2.R.string.summary_not_updated)
+        val next = subs.mapNotNull { nextDue(it.updated, now, h) }.minOrNull()
+        val nextPart = when {
+            due(subs, now, h).isNotEmpty() -> context.getString(com.bat.v2.R.string.summary_next_due_now)
+            next != null -> context.getString(com.bat.v2.R.string.summary_next_update, localizedInFuture(context, next, now))
+            else -> context.getString(com.bat.v2.R.string.summary_next_due_now)
+        }
+        return context.getString(com.bat.v2.R.string.summary_parts, head, lastPart, nextPart)
+    }
+
     fun label(hours: Int): String = when (val h = normalize(hours)) {
         0 -> "Off"
         1 -> "Every 1 hour"
