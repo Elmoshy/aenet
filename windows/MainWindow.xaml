@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:BatV2"
-        Title="&#xC6;NET" Width="412" Height="892" ResizeMode="NoResize"
+        Title="&#xC6;NET" Width="549" Height="595" ResizeMode="NoResize"
         Background="#000000" Icon="icon.ico" WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Ideal">
@@ -317,8 +317,13 @@
         </Style>
 
         <!-- server card: 16 radius, 1.5 stroke, 16/4/16/8 padding, 10 gap -->
+        <!-- two cards side by side in the wider canvas -->
+        <ItemsPanelTemplate x:Key="TwoColumn">
+            <UniformGrid Columns="2" />
+        </ItemsPanelTemplate>
+
         <Style TargetType="ListBoxItem">
-            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="Margin" Value="0,0,8,10" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -343,6 +348,7 @@
         </Style>
 
         <Style x:Key="NodeList" TargetType="ListBox">
+            <Setter Property="ItemsPanel" Value="{StaticResource TwoColumn}" />
             <Setter Property="Padding" Value="0,0,0,14" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
