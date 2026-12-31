@@ -1,10 +1,10 @@
 package com.bat.v2
 
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Server
@@ -30,9 +30,7 @@ class ServerAdapter(
         val proto: TextView = v.findViewById(R.id.tvProto)
         val host: TextView = v.findViewById(R.id.tvHost)
         val net: TextView = v.findViewById(R.id.tvNet)
-        val certChip: View = v.findViewById(R.id.certChip)
-        val certIcon: ImageView = v.findViewById(R.id.imgCert)
-        val certText: TextView = v.findViewById(R.id.tvCert)
+        val certDot: View = v.findViewById(R.id.certDot)
         val ping: TextView = v.findViewById(R.id.tvPing)
         val favorite: ImageButton = v.findViewById(R.id.btnFavorite)
         val actions: View = v.findViewById(R.id.rowActions)
@@ -63,11 +61,18 @@ class ServerAdapter(
         h.net.text = "${s.network}/${s.security}" + if (s.fragment) " · " + ctx.getString(R.string.fragment) else ""
 
         val cert = CertUi.of(ctx, s)
-        h.certChip.setBackgroundResource(cert.bgRes)
-        h.certIcon.setImageResource(cert.iconRes)
-        h.certIcon.setColorFilter(ctx.getColor(cert.colorRes))
-        h.certText.text = cert.short
-        h.certText.setTextColor(ctx.getColor(cert.colorRes))
+        val tlsCertificate = s.security.equals("tls", ignoreCase = true)
+        h.certDot.visibility = if (tlsCertificate) View.VISIBLE else View.GONE
+        if (tlsCertificate) {
+            val verified = cert.colorRes == R.color.ok
+            h.certDot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ctx.getColor(if (verified) R.color.ok else R.color.warn))
+            }
+            h.certDot.contentDescription = cert.description
+        } else {
+            h.certDot.contentDescription = null
+        }
 
         h.favorite.setColorFilter(ctx.getColor(if (s.favorite) R.color.white else R.color.faint))
         h.favorite.contentDescription = ctx.getString(if (s.favorite) R.string.remove_from_favorites else R.string.add_to_favorites)

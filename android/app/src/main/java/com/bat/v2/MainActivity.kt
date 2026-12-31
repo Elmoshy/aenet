@@ -35,7 +35,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.core.view.GravityCompat
 import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -149,9 +148,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
-        findViewById<View>(R.id.btnMore).setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
+        findViewById<View>(R.id.btnMore).setOnClickListener { drawerLayout.openDrawer(Gravity.RIGHT) }
         drawerNavigation.setNavigationItemSelectedListener { item ->
-            drawerLayout.closeDrawer(GravityCompat.START)
+            drawerLayout.closeDrawer(Gravity.RIGHT)
             when (item.itemId) {
                 R.id.nav_subscriptions -> showTab(1)
                 R.id.nav_diagnose -> showTab(2)
@@ -172,7 +171,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    drawerLayout.isDrawerOpen(GravityCompat.START) -> drawerLayout.closeDrawer(GravityCompat.START)
+                    drawerLayout.isDrawerOpen(Gravity.RIGHT) -> drawerLayout.closeDrawer(Gravity.RIGHT)
                     tab != 0 -> showTab(0)
                     else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
                 }
@@ -237,13 +236,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /**
-     * Certificate state chip. On the connection panel it is the compact badge
-     * ("U·A" for Unverified Allowed), tucked under the ping while connected
-     * and centred while there is no ping row; in Diagnostics it keeps the
-     * long wording. Either way the contentDescription spells the state out
-     * in full. Display only — an unverified certificate still always passes.
-     */
+    /** Detailed certificate wording is reserved for Diagnostics; connection and server cards use dot-only status. */
     private fun bindCertChip(chipId: Int, iconId: Int, textId: Int, s: Server?,
                              compact: Boolean, underPing: Boolean = false) {
         val chip = findViewById<View>(chipId)
@@ -310,15 +303,20 @@ class MainActivity : AppCompatActivity() {
             imgPowerRing.visibility = View.GONE
         }
         val p = s?.let { Guard.pings[it.id] }
-        tvSub.visibility = if (connected) View.GONE else View.VISIBLE
+        tvSub.visibility = View.VISIBLE
         tvSub.text = when {
             s == null -> getString(R.string.no_server_selected_add)
             busy -> getString(R.string.selected_server_connecting, ServerBadge.displayName(s.name))
+            connected -> ServerBadge.displayName(s.name)
             else -> getString(R.string.selected_server_label, ServerBadge.displayName(s.name))
         }
-        val metrics = findViewById<View>(R.id.metricsRow)
+        findViewById<TextView>(R.id.tvRoute).apply {
+            visibility = if (connected && s != null) View.VISIBLE else View.GONE
+            if (connected && s != null) text = "${s.network}/${s.security}"
+        }
+        findViewById<View>(R.id.metricsLeft).visibility = if (connected) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.metricsRight).visibility = if (connected) View.VISIBLE else View.GONE
         if (connected) {
-            metrics.visibility = View.VISIBLE
             findViewById<TextView>(R.id.tvDown).text = "↓ " + Guard.down.ifBlank { "—" }
             findViewById<TextView>(R.id.tvUp).text = "↑ " + Guard.up.ifBlank { "—" }
             findViewById<TextView>(R.id.tvDuration).text = Guard.duration.ifBlank { "—" }
@@ -326,8 +324,7 @@ class MainActivity : AppCompatActivity() {
                 text = if (p != null && p > 0) "$p ms" else "- ms"
                 setTextColor(getColor(if (p != null && p > 0) R.color.ok else R.color.grey))
             }
-        } else metrics.visibility = View.GONE
-        bindCertChip(R.id.certChip, R.id.imgCert, R.id.tvCert, s, compact = true, underPing = connected)
+        }
         if (tab == 2) renderDiagHeader(s)
         // redraw the list only when something it shows changed (this function also runs every second for the metrics)
         val sig = Guard.pings.hashCode() * 31 + (store.selectedId?.hashCode() ?: 0) + servers.size * 7 +
