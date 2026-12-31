@@ -280,7 +280,7 @@ public partial class MainWindow : Window
         // the drawer marks the open section with the raised card colour, like the Android navigation view
         foreach (var (btn, key) in new[]
         {
-            (DrawerSubs, "subs"), (DrawerDiag, "diag"), (DrawerSettings, "settings")
+            (DrawerHome, "servers"), (DrawerSubs, "subs"), (DrawerDiag, "diag"), (DrawerSettings, "settings")
         })
         {
             bool active = key == view;
