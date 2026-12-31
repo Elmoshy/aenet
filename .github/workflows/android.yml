@@ -11,6 +11,10 @@ on:
         description: 'Artifact name suffix (universal, arm64-v8a, armeabi-v7a)'
         type: string
         default: ''
+      split_apks:
+        description: 'Build universal, universal-64 and universal-32 APKs together'
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       version:
@@ -25,6 +29,9 @@ on:
       label:
         type: string
         default: ''
+      split_apks:
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -103,6 +110,7 @@ jobs:
         env:
           VER: ${{ inputs.version }}
           ABIS: ${{ inputs.abis || 'arm64-v8a' }}
+          SPLIT_APKS: ${{ inputs.split_apks }}
         run: |
           set -e
 
@@ -126,12 +134,69 @@ jobs:
 
           echo "Building version $V with versionCode $VC"
 
-          gradle :app:assembleRelease --no-daemon \
-            -PversionName="$V" \
-            -PversionCode="$VC" \
-            -Pabis="${ABIS:-arm64-v8a}"
+          if [ "$SPLIT_APKS" = "true" ]; then
+            gradle :app:assembleRelease --no-daemon \
+              -PversionName="$V" \
+              -PversionCode="$VC" \
+              -PsplitApks=true
+            OUT="app/build/outputs/apk/release"
+            PUBLISH="$OUT/publish"
+            mkdir -p "$PUBLISH"
+            rm -f "$PUBLISH"/*.apk
+            for APK in "$OUT"/*.apk; do
+              [ -f "$APK" ] || continue
+              LIBS="$(unzip -Z1 "$APK" | sed -n 's#^lib/\([^/]*\)/.*#\1#p' | sort -u | paste -sd, -)"
+              case "$LIBS" in
+                "arm64-v8a,armeabi-v7a") LABEL=universal ;;
+                arm64-v8a) LABEL=universal-64 ;;
+                armeabi-v7a) LABEL=universal-32 ;;
+                *) echo "::error::unexpected ABI set in $APK: $LIBS"; exit 1 ;;
+              esac
+              cp "$APK" "$PUBLISH/AENET-Android-$LABEL.apk"
+            done
+            COUNT="$(find "$PUBLISH" -maxdepth 1 -name '*.apk' -type f | wc -l)"
+            [ "$COUNT" -eq 3 ] || { echo "::error::expected 3 split APKs, found $COUNT"; exit 1; }
+          else
+            gradle :app:assembleRelease --no-daemon \
+              -PversionName="$V" \
+              -PversionCode="$VC" \
+              -Pabis="${ABIS:-arm64-v8a}"
+          fi
+
+      - name: Verify the APK set and signing certificate
+        if: ${{ inputs.split_apks && inputs.require_signing }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PUBLISH="app/build/outputs/apk/release/publish"
+          APK_SIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          [ -n "$APK_SIGNER" ] || { echo "::error::apksigner is missing"; exit 1; }
+          cert_sha() {
+            "$APK_SIGNER" verify --print-certs "$1" 2>&1 \
+              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+              | head -n 1 | tr -d '[:space:]'
+          }
+          TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          mkdir -p "$RUNNER_TEMP/aenet-reference"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'AENET-Android-universal-*.apk' --dir "$RUNNER_TEMP/aenet-reference"
+          REFERENCE="$(find "$RUNNER_TEMP/aenet-reference" -maxdepth 1 -type f -name 'AENET-Android-universal-*.apk' -print -quit)"
+          [ -n "$REFERENCE" ] || { echo "::error::latest release has no universal APK"; exit 1; }
+          EXPECTED="$(cert_sha "$REFERENCE")"
+          [ -n "$EXPECTED" ] || { echo "::error::could not read signing certificate from latest release APK"; exit 1; }
+          for LABEL in universal universal-64 universal-32; do
+            APK="$PUBLISH/AENET-Android-$LABEL.apk"
+            [ -f "$APK" ] || { echo "::error::missing $APK"; exit 1; }
+            ACTUAL="$(cert_sha "$APK")"
+            [ -n "$ACTUAL" ] || { echo "::error::could not read signing certificate from $APK"; exit 1; }
+            [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::signing certificate mismatch for $LABEL"; exit 1; }
+            echo "$LABEL signer SHA-256: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All three APKs match the signer on the latest release ($TAG)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify the native libraries in the APK
+        if: ${{ !inputs.split_apks }}
         run: |
           APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
           echo "ABIs requested: ${ABIS:-arm64-v8a}"
@@ -150,6 +215,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          # a plain build keeps AENET-android; a release build says which APK it is
-          name: AENET-android${{ inputs.label && format('-{0}', inputs.label) || '' }}
-          path: android/app/build/outputs/apk/release/*.apk
+          # The next release can build the universal and architecture-specific APKs in one signed job.
+          name: ${{ inputs.split_apks && 'AENET-android-release-set' || format('AENET-android{0}', inputs.label && format('-{0}', inputs.label) || '') }}
+          path: ${{ inputs.split_apks && 'android/app/build/outputs/apk/release/publish/*.apk' || 'android/app/build/outputs/apk/release/*.apk' }}

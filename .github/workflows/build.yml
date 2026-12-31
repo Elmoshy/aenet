@@ -22,25 +22,10 @@ on:
   workflow_dispatch:
 
 jobs:
-  android-universal:
+  android:
     uses: ./.github/workflows/android.yml
     with:
-      abis: 'arm64-v8a,armeabi-v7a'
-      label: 'universal'
-    secrets: inherit
-
-  android-arm64:
-    uses: ./.github/workflows/android.yml
-    with:
-      abis: 'arm64-v8a'
-      label: 'arm64-v8a'
-    secrets: inherit
-
-  android-armv7:
-    uses: ./.github/workflows/android.yml
-    with:
-      abis: 'armeabi-v7a'
-      label: 'armeabi-v7a'
+      split_apks: true
     secrets: inherit
 
   windows:
