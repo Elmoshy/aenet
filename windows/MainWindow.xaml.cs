@@ -195,9 +195,6 @@ public partial class MainWindow : Window
         // Android shows the download/upload and ping/duration tiles only while connected
         MetricsLeft.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         MetricsRight.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        var selected = Lb.SelectedItem as Row;
-        RouteText.Visibility = connected && selected != null ? Visibility.Visible : Visibility.Collapsed;
-        if (connected && selected != null) RouteText.Text = selected.S.Network + "/" + selected.S.Security;
         liveName = state == "Connected" && detail.Length > 0
             ? detail.Split(new[] { " (compat TLS " }, StringSplitOptions.None)[0]
             : null;
@@ -250,9 +247,9 @@ public partial class MainWindow : Window
             var text = detail.TrimStart();
             if (text.Length >= 4 && char.IsSurrogatePair(text, 0) && char.IsSurrogatePair(text, 2))
                 text = text.Substring(4).TrimStart();
-            return Loc.F("via_line", text, "", "").TrimEnd(' ', '\u00B7');
+            return text;
         }
-        var via = Loc.F("via_line", row.Title, row.S.Protocol.ToUpperInvariant(), row.Transport);
+        var via = row.Title;
         int compat = detail.IndexOf(" (compat TLS ", StringComparison.Ordinal);
         if (compat >= 0) via += detail.Substring(compat);
         return via;
@@ -358,11 +355,9 @@ public partial class MainWindow : Window
         var sel = Lb?.SelectedItem as Row;
         DiagCertChip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
         if (sel == null) return;
-        DiagCertChip.Background = sel.CertBg;
-        DiagCertChip.BorderBrush = sel.CertBorder;
+        DiagCertDot.Fill = sel.CertDotBrush;
         DiagCertText.Text = sel.CertShort;
         DiagCertText.Foreground = sel.CertBrush;
-        DiagCertIcon.Fill = sel.CertBrush;
         DiagCertChip.ToolTip = sel.CertTooltip;
     }
 
@@ -1122,6 +1117,13 @@ public partial class MainWindow : Window
 
     void More_Click(object s, RoutedEventArgs e) => OpenDrawer();
 
+    /// the wordmark is the way home from any section, like the back arrow on the phone
+    void Home_Click(object s, RoutedEventArgs e)
+    {
+        CloseDrawer();
+        ShowView("servers");
+    }
+
     // ---------------------------------------------------------------- drawer
     void OpenDrawer()
     {
@@ -1136,7 +1138,7 @@ public partial class MainWindow : Window
     void CloseDrawer()
     {
         if (DrawerPanel.Visibility != Visibility.Visible) return;
-        var slide = new DoubleAnimation(0, Loc.IsRtl ? -304 : 304, TimeSpan.FromMilliseconds(160))
+        var slide = new DoubleAnimation(0, 304, TimeSpan.FromMilliseconds(160))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
         slide.Completed += (_, __) =>
         {
@@ -1173,8 +1175,10 @@ public partial class MainWindow : Window
         Resources["DisplayFont"] = Loc.DisplayFont;
         Root.FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         DrawerPanel.FlowDirection = Root.FlowDirection;
-        DrawerPanel.HorizontalAlignment = Loc.IsRtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        DrawerShift.X = Loc.IsRtl ? -304 : 304;
+        // the panel is placed physically on the right in both languages; only its contents mirror
+        DrawerPanel.HorizontalAlignment = HorizontalAlignment.Right;
+        DrawerShift.X = 304;
+        if (DrawerContent != null) DrawerContent.FlowDirection = Root.FlowDirection;
         if (LangCombo != null)
         {
             applyingLanguage = true;
@@ -1216,15 +1220,18 @@ public partial class MainWindow : Window
         if (LangCombo.SelectedItem is ComboBoxItem item && item.Tag is string choice) Loc.I.SetChoice(choice);
     }
 
-    /// the M31 screen is 1080x2340 at 420dpi, which is 412x892 dp: the window keeps that client area
+    /// a fixed canvas, a little wider than the phone and a third shorter, so two cards fit side by side
+    const double CanvasWidth = 549;
+    const double CanvasHeight = 595;
+
     void FitPhoneClient()
     {
         if (fitted) return;
         fitted = true;
         var chromeW = Width - ActualWidth;
         var chromeH = Height - ActualHeight;
-        Width = 412 + (chromeW > 0 ? chromeW : 0);
-        Height = 892 + (chromeH > 0 ? chromeH : 0);
+        Width = CanvasWidth + (chromeW > 0 ? chromeW : 0);
+        Height = CanvasHeight + (chromeH > 0 ? chromeH : 0);
     }
 
     void CheckUpdates_Click() => _ = CheckForUpdatesAsync(true);
