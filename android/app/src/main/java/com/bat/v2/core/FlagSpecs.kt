@@ -54,8 +54,8 @@ import java.util.Locale
  */
 object FlagSpecs {
 
-    /** Badge aspect ratio the geometry is tuned for: 38dp x 24dp. */
-    const val ASPECT = 38f / 24f
+    /** Badge aspect ratio the geometry is tuned for: 26dp x 18dp. */
+    const val ASPECT = 26f / 18f
 
     enum class Kind {
         NORDIC, CROSS, PLUS, SALTIRE, DIAG_DOWN, DIAG_UP, HALF, TOP_TRI, BOTTOM_TRI,
