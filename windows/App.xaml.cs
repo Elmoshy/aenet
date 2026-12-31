@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 
 namespace BatV2;
 
@@ -17,11 +18,19 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         // the UI preview renderer runs alone: no single instance, no proxy, no engine
-        if (e.Args.Length == 2 && e.Args[0] == "--shot")
+        if (e.Args.Length >= 2 && e.Args[0].Trim('"') == "--shot")
         {
             StartupUri = null;
-            Shot.Run(e.Args[1]);
-            Environment.Exit(0);
+            try
+            {
+                Shot.Run(e.Args[1].Trim('"'));
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "aenet-shot-error.txt"), ex.ToString()); } catch { }
+                Environment.Exit(1);
+            }
             return;
         }
 
