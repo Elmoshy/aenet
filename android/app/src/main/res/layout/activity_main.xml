@@ -30,6 +30,7 @@
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
+            android:foreground="@drawable/ripple_touch"
             android:orientation="vertical">
 
             <TextView
@@ -191,6 +192,7 @@
                             android:layout_height="112dp"
                             android:layout_gravity="center_vertical"
                             android:background="@drawable/bg_power"
+                            android:foreground="@drawable/ripple_touch"
                             android:clickable="true"
                             android:contentDescription="@string/connect"
                             android:focusable="true">
@@ -361,6 +363,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_filter_on"
+                            android:foreground="@drawable/ripple_touch"
                             android:clickable="true"
                             android:focusable="true"
                             android:paddingStart="13dp"
@@ -377,6 +380,7 @@
                             android:id="@+id/filterFav"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:foreground="@drawable/ripple_touch"
                             android:clickable="true"
                             android:focusable="true"
                             android:paddingStart="13dp"
@@ -474,6 +478,7 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="6dp"
                     android:background="@drawable/bg_btn_white"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
@@ -489,6 +494,7 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_btn_ghost"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
@@ -614,6 +620,7 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="18dp"
                     android:background="@drawable/bg_btn_white"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
@@ -675,10 +682,11 @@
         android:layout_width="304dp"
         android:layout_height="match_parent"
         android:layout_gravity="right"
-        android:background="@color/card"
+        android:background="@color/drawer_bg"
         android:fitsSystemWindows="true"
         app:itemIconTint="@color/white"
         app:itemTextColor="@color/white"
+        app:itemRippleColor="@color/touch_ripple"
         app:menu="@menu/main_drawer" />
 
 </androidx.drawerlayout.widget.DrawerLayout>
