@@ -348,7 +348,7 @@
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         </Style>
     </Window.Resources>
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" Background="#000000">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
