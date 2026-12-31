@@ -11,6 +11,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace BatV2;
@@ -51,24 +52,14 @@ public partial class MainWindow : Window
     // (matched by identity) so failover keeps choosing by measured ping
     List<Server> guardServers;
 
-    /// True when the window is wide enough for the two column layout. Every layout switch hangs off this.
-    public static readonly DependencyProperty WideProperty =
-        DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
-
-    public bool Wide
-    {
-        get => (bool)GetValue(WideProperty);
-        set => SetValue(WideProperty, value);
-    }
-
-    const double WideFrom = 900;
-
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
     public MainWindow()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => ApplyLayout();
+        ApplyLanguage();
+        Loc.I.Changed += ApplyLanguage;
+        Loaded += (_, _) => FitPhoneClient();
         Lb.Loaded += (_, _) => { HookScroll(); UpdateFade(); };
         // every list change (add, delete, edit, reorder) also refreshes the ping
         // snapshot failover chooses from, so a removed server cannot be picked
@@ -141,11 +132,10 @@ public partial class MainWindow : Window
             guard.Stop();
             tray.Dispose();
         };
-        Apply("Disconnected", rows.Count == 0 ? "No server selected. Click + to bring one in." : "", "");
+        Apply("Disconnected", rows.Count == 0 ? Loc.I["no_server_selected_add"] : "", "");
         RefreshChrome();
         PaintFilter();
         ShowView("servers");
-        ApplyLayout();
         Loaded += async (_, _) =>
         {
             subTimer.Start();
@@ -161,33 +151,36 @@ public partial class MainWindow : Window
     {
         lastState = state;
         on = state is "Connected" or "Connecting" or "Retrying" or "Switching";
-        if (HeroPower != null) HeroPower.Content = on ? "Disconnect" : "Connect";
-        Status.Text = state == "Switching" ? "Switching server" : state;
+        Status.Text = state switch
+        {
+            "Connected" => Loc.I["status_connected"],
+            "Connecting" => Loc.I["status_connecting"],
+            "Disconnected" => Loc.I["status_disconnected"],
+            "Switching" => Loc.I["status_switching"],
+            _ => state
+        };
         tray.SetStatus(Status.Text);
         if (state == "Disconnected")
             SubText.Text = detail.Length > 0 ? detail
-                : Lb.SelectedItem is Row sel ? $"Selected: {sel.Title}"
-                : rows.Count == 0 ? "No server selected. Click + to bring one in."
-                : "No server selected. Choose one below.";
+                : Lb.SelectedItem is Row sel ? Loc.F("selected_server_label", sel.Title)
+                : rows.Count == 0 ? Loc.I["no_server_selected_add"]
+                : Loc.I["choose_server"];
         else if (detail.Length > 0) SubText.Text = FormatVia(detail);
         ErrText.Text = error;
         ErrText.Visibility = error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // Android identity: the power circle carries the state colour (solid
-        // green connected, amber while connecting/retrying/switching, plain
-        // ring disconnected); the status word itself is white when connected
-        // and grey when disconnected, never green text
+
+        // Android identity: the power circle carries the state (solid green connected,
+        // white ring on the raised card while connecting, plain dark ring disconnected),
+        // the status word is white when it is live and grey when it is not
         bool connected = state == "Connected";
         bool working = on && !connected;
         var color = connected ? "#FFFFFF" : state == "Disconnected" ? "#8A8A8A" : "#FFB300";
         Status.Foreground = B(color);
-        PowerIcon.Foreground = B(connected ? "#000000" : color);
-        Power.Background = B(connected ? "#2ECC71" : working ? "#1A1405" : "#0B0B0B");
-        Power.BorderBrush = B(connected ? "#2ECC71" : working ? "#FFB300" : "#262626");
-        if (HeroPower != null)
-        {
-            HeroPower.Background = B(connected ? "#2ECC71" : working ? "#FFB300" : "#FFFFFF");
-            HeroPower.Foreground = B("#000000");
-        }
+        PowerIcon.Fill = B(connected ? "#000000" : working ? "#FFFFFF" : "#8A8A8A");
+        Power.Background = B(connected ? "#2ECC71" : working ? "#161616" : "#0B0B0B");
+        Power.BorderBrush = B(connected ? "#2ECC71" : working ? "#FFFFFF" : "#262626");
+        Power.ToolTip = Loc.I[on ? "disconnect" : "connect"];
+        if (working) StartRing(); else StopRing();
 
         if (state == "Connected")
         {
@@ -199,15 +192,46 @@ public partial class MainWindow : Window
             clock.Stop();
             guardServers = null;
         }
-        // Wide keeps ping/duration/cert on show in every state. Narrow follows
-        // Android: disconnected is just the centred status + subtitle, and the
-        // Duration/Ping/U·A row appears once connecting/connected. The cert
-        // badge still shows on the server card itself while disconnected.
-        if (HeroMetrics != null) HeroMetrics.Visibility = Visibility.Visible;
-        if (SmallMetrics != null)
-            SmallMetrics.Visibility = state == "Disconnected" ? Visibility.Collapsed : Visibility.Visible;
+        // Android shows the download/upload and ping/duration tiles only while connected
+        MetricsLeft.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        MetricsRight.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        var selected = Lb.SelectedItem as Row;
+        RouteText.Visibility = connected && selected != null ? Visibility.Visible : Visibility.Collapsed;
+        if (connected && selected != null) RouteText.Text = selected.S.Network + "/" + selected.S.Security;
+        liveName = state == "Connected" && detail.Length > 0
+            ? detail.Split(new[] { " (compat TLS " }, StringSplitOptions.None)[0]
+            : null;
         UpdateDuration();
         RefreshCert();
+        RefreshLive();
+    }
+
+    RotateTransform ringSpin;
+
+    void StartRing()
+    {
+        if (PowerRing.Visibility == Visibility.Visible) return;
+        ringSpin ??= new RotateTransform();
+        PowerRing.RenderTransformOrigin = new Point(0.5, 0.5);
+        PowerRing.RenderTransform = ringSpin;
+        ringSpin.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever });
+        PowerRing.Visibility = Visibility.Visible;
+    }
+
+    void StopRing()
+    {
+        if (PowerRing.Visibility != Visibility.Visible) return;
+        ringSpin?.BeginAnimation(RotateTransform.AngleProperty, null);
+        PowerRing.Visibility = Visibility.Collapsed;
+    }
+
+    string liveName;
+
+    /// the green dot on the card of the server the tunnel runs through
+    void RefreshLive()
+    {
+        foreach (var r in rows) r.IsLive = liveName != null && r.S.Name == liveName;
     }
 
     // Guard reports the live server by raw name (flag emoji included, plus a
@@ -226,9 +250,9 @@ public partial class MainWindow : Window
             var text = detail.TrimStart();
             if (text.Length >= 4 && char.IsSurrogatePair(text, 0) && char.IsSurrogatePair(text, 2))
                 text = text.Substring(4).TrimStart();
-            return "via " + text;
+            return Loc.F("via_line", text, "", "").TrimEnd(' ', '\u00B7');
         }
-        var via = $"via {row.Title} · {row.S.Protocol.ToUpperInvariant()} · {row.Transport}";
+        var via = Loc.F("via_line", row.Title, row.S.Protocol.ToUpperInvariant(), row.Transport);
         int compat = detail.IndexOf(" (compat TLS ", StringComparison.Ordinal);
         if (compat >= 0) via += detail.Substring(compat);
         return via;
@@ -238,61 +262,13 @@ public partial class MainWindow : Window
     {
         var text = connectedSince is DateTime since
             ? $"{(int)(DateTime.Now - since).TotalMinutes:00}:{(DateTime.Now - since).Seconds:00}"
-            : "00:00";
-        if (HeroDurationText != null) HeroDurationText.Text = text;
-        if (SmallDurationText != null) SmallDurationText.Text = text;
+            : "\u2014";
+        DurationText.Text = text;
+        DownText.Text = "\u2014";
+        UpText.Text = "\u2014";
         var sel = Lb?.SelectedItem as Row;
-        var ping = sel?.Ping ?? "- ms";
-        var pingBrush = sel?.PingBrush ?? B("#8A8A8A");
-        if (HeroPingText != null) { HeroPingText.Text = ping; HeroPingText.Foreground = pingBrush; }
-        if (SmallPingText != null) { SmallPingText.Text = ping; SmallPingText.Foreground = pingBrush; }
-    }
-
-    // Breakpoint 900. Wide (>= 900, incl. maximized): sidebar + connection
-    // strip + two card columns. Narrow (< 900, down to the 360 minimum) is
-    // the Android layout: wordmark header, centred connection card with a
-    // big power circle, SERVERS + count left with All/Favorites and the
-    // small + on the right, one card column, bottom navigation with full
-    // labels. Checked widths: 360 (power 116, toolbar fits with the label,
-    // "Subscriptions" fits its quarter at 10.5pt), 420 (power 132), 600
-    // (power 144, same column breathing wider), 900 (wide takes over).
-    // Text ellipsizes instead of pushing anything off the edge.
-    void ApplyLayout()
-    {
-        double width = ActualWidth > 0 ? ActualWidth : Width;
-        bool wide = width >= WideFrom;
-        Wide = wide;
-        Rail.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        NarrowHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        NarrowNav.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        SmallHead.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-        Hero.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        ToolbarPing.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-        // toolbar columns: wide = label | filter | + | spacer | Ping all;
-        // narrow = label | (empty) | (empty) | filter right-aligned | +
-        Grid.SetColumn(FilterBox, wide ? 1 : 3);
-        Grid.SetColumn(AddButton, wide ? 2 : 4);
-        FilterBox.HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        FilterBox.Margin = wide ? new Thickness(14, 0, 0, 0) : new Thickness(0);
-        ServersPage.Margin = wide ? new Thickness(22, 20, 9, 0) : new Thickness(16, 10, 16, 0);
-        ToolbarGrid.Margin = wide ? new Thickness(2, 24, 13, 14) : new Thickness(2, 18, 0, 12);
-        EmptyBox.Margin = wide ? new Thickness(0, 4, 13, 0) : new Thickness(0, 4, 0, 0);
-        // big Android power circle, stepped so 360 keeps room for the list
-        double power = width < 420 ? 116 : width < 560 ? 132 : 144;
-        Power.Width = power;
-        Power.Height = power;
-        Power.CornerRadius = new CornerRadius(power / 2);
-        PowerIcon.FontSize = power * 0.39;
-        // full bottom-nav labels: smaller only where the quarter is tight
-        double navFont = width < 400 ? 10.5 : 11.5;
-        foreach (var btn in new[] { NNavServers, NNavSubs, NNavDiag, NNavSettings })
-            btn.FontSize = navFont;
-        UpdateFade();
-    }
-
-    void Nav_Click(object s, RoutedEventArgs e)
-    {
-        if (s is FrameworkElement el && el.Tag is string view) ShowView(view);
+        PingMetricText.Text = sel?.Ping ?? "- ms";
+        PingMetricText.Foreground = sel?.PingBrush ?? B("#8A8A8A");
     }
 
     void ShowView(string view)
@@ -302,30 +278,20 @@ public partial class MainWindow : Window
         SubsPage.Visibility = view == "subs" ? Visibility.Visible : Visibility.Collapsed;
         DiagPage.Visibility = view == "diag" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        Title = "ÆNET — " + (view == "servers" ? "Servers" : view == "subs" ? "Subscriptions"
-            : view == "diag" ? "Diagnostics" : "Settings");
+        Title = "\u00C6NET \u2014 " + Loc.I[view == "servers" ? "servers" : view == "subs" ? "subscriptions"
+            : view == "diag" ? "diagnostics" : "settings"];
+        // the drawer marks the open section with the raised card colour, like the Android navigation view
         foreach (var (btn, key) in new[]
         {
-            (NavServers, "servers"), (NavSubs, "subs"), (NavDiag, "diag"), (NavSettings, "settings")
+            (DrawerSubs, "subs"), (DrawerDiag, "diag"), (DrawerSettings, "settings")
         })
         {
             bool active = key == view;
-            btn.Background = B(active ? "#181818" : "#00000000");
-            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
-        }
-        // bottom navigation like Android: no active pill, white vs grey only
-        foreach (var (btn, key) in new[]
-        {
-            (NNavServers, "servers"), (NNavSubs, "subs"), (NNavDiag, "diag"), (NNavSettings, "settings")
-        })
-        {
-            bool active = key == view;
-            btn.Background = B("#00000000");
-            btn.Foreground = B(active ? "#FFFFFF" : "#A8A8A8");
+            btn.Background = B(active ? "#161616" : "#00000000");
+            btn.Foreground = B("#FFFFFF");
         }
         if (view == "subs") RebuildSubs();
         RefreshChrome();
-        ApplyLayout();
     }
 
     void Filter_Click(object s, RoutedEventArgs e)
@@ -369,45 +335,35 @@ public partial class MainWindow : Window
     {
         if (Lb == null || NodeCount == null) return;
         NodeCount.Text = rows.Count.ToString(); // "SERVERS 10", like Android
-        NavServerCount.Text = rows.Count.ToString();
-        NavSubCount.Text = rows.Select(r => r.S.Sub).Where(u => u.Length > 0).Distinct().Count().ToString();
+        SubUpdateAllBtn.Visibility = SubUrls().Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         int visible = rows.Count(r => !favoritesOnly || r.S.Favorite);
         EmptyBox.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Text = rows.Count == 0
-            ? "No servers here yet.\nUse + to bring one in."
-            : "No favorites yet.\nUse the star on a server to pin it here.";
+        EmptyText.Text = Loc.I[rows.Count == 0 ? "empty_server_list" : "empty_favorites_list"];
 
         RefreshCert();
         RefreshSettings();
         RefreshSubSettings();
         var sel = Lb.SelectedItem as Row;
         DiagServerText.Text = sel == null
-            ? "Select a server first."
-            : $"Checking {sel.Title} · {sel.S.Address}:{sel.S.Port}";
+            ? Loc.I["diag_no_server"]
+            : Loc.F("diag_target", sel.Title, sel.S.Address, sel.S.Port);
         if (SubsPage.Visibility == Visibility.Visible) RebuildSubs();
         UpdateDuration();
     }
 
     void RefreshCert()
     {
-        if (HeroCertChip == null) return;
+        if (DiagCertChip == null) return;
         var sel = Lb?.SelectedItem as Row;
-        foreach (var (chip, text) in new[] { (HeroCertChip, HeroCertText), (SmallCertChip, SmallCertText) })
-        {
-            chip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
-            if (sel == null) continue;
-            chip.Background = sel.CertBg;
-            chip.BorderBrush = sel.CertBorder;
-            // tiny badge under the ping (U\u00B7A = Unverified Allowed); the
-            // full certificate state is in the tooltip, never hidden
-            text.Text = sel.CertBadge;
-            text.Foreground = sel.CertBrush;
-            chip.ToolTip = sel.CertTooltip;
-        }
-        CertBoxTitle.Text = sel?.CertTitle ?? "No server selected";
-        CertBoxText.Text = sel?.CertDescription ?? "Add a server to see its certificate state here.";
-        CertBoxIcon.Foreground = sel?.CertBrush ?? B("#8A8A8A");
+        DiagCertChip.Visibility = sel == null ? Visibility.Collapsed : Visibility.Visible;
+        if (sel == null) return;
+        DiagCertChip.Background = sel.CertBg;
+        DiagCertChip.BorderBrush = sel.CertBorder;
+        DiagCertText.Text = sel.CertShort;
+        DiagCertText.Foreground = sel.CertBrush;
+        DiagCertIcon.Fill = sel.CertBrush;
+        DiagCertChip.ToolTip = sel.CertTooltip;
     }
 
     void RefreshSettings()
@@ -428,7 +384,7 @@ public partial class MainWindow : Window
         if (Lb.SelectedItem is not Row r) return;
         r.S.AutoPin = SetAutoPin.IsChecked == true;
         Save();
-        ShowInfo("Saved. Reconnect to apply");
+        ShowInfo(Loc.I["saved_reconnect"]);
     }
 
     void SetFragment_Click(object s, RoutedEventArgs e)
@@ -437,7 +393,7 @@ public partial class MainWindow : Window
         r.S.Fragment = SetFragment.IsChecked == true;
         r.Refresh();
         Save();
-        ShowInfo("Saved. Reconnect to apply");
+        ShowInfo(Loc.I["saved_reconnect"]);
     }
 
     void SettingsUpdates_Click(object s, RoutedEventArgs e) => CheckUpdates_Click();
@@ -471,11 +427,12 @@ public partial class MainWindow : Window
     static string FormatWhen(DateTime utc)
     {
         var local = utc.ToLocalTime();
+        var culture = Loc.IsRtl ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.CurrentCulture;
         return local.Date == DateTime.Today
-            ? $"today {local:HH:mm}"
+            ? Loc.F("time_today", local.ToString("HH:mm", culture))
             : local.Date == DateTime.Today.AddDays(1)
-                ? $"tomorrow {local:HH:mm}"
-                : $"{local:d MMM HH:mm}";
+                ? Loc.F("time_tomorrow", local.ToString("HH:mm", culture))
+                : local.ToString("d MMM HH:mm", culture);
     }
 
     // the chosen period plus last / next refresh, in Settings and on the
@@ -497,24 +454,23 @@ public partial class MainWindow : Window
         var now = DateTime.UtcNow;
         var successes = urls.Select(u => SubRecord(u)?.LastSuccessUtc)
             .Where(t => t != null).Select(t => t.Value).ToList();
-        string last = successes.Count == 0 ? "never" : FormatWhen(successes.Max());
+        string last = successes.Count == 0 ? Loc.I["never"] : FormatWhen(successes.Max());
         string detail;
         if (urls.Count == 0)
-            detail = "No subscriptions yet.";
+            detail = Loc.I["no_subscriptions"];
         else if (hours == 0)
-            detail = $"Automatic updates are off. Last updated: {last}.";
+            detail = Loc.F("subs_off", last);
         else
         {
             var next = urls
                 .Select(u => SubscriptionAutoUpdate.NextDueUtc(SubRecord(u), now, hours))
                 .Where(t => t != null).Select(t => t.Value).Min();
-            detail = $"Last updated: {last}. Next automatic update: " +
-                     (next <= now ? "due now" : FormatWhen(next)) + ".";
+            detail = Loc.F("subs_next", last, next <= now ? Loc.I["due_now"] : FormatWhen(next));
         }
         SubStatusText.Text = detail;
         SubAutoText.Text = detail;
-        SubAutoBtn.Content = "Auto update: " +
-            SubscriptionAutoUpdate.DescribeInterval(hours).ToLowerInvariant();
+        SubAutoBtn.Content = Loc.F("auto_update_prefix",
+            SubscriptionAutoUpdate.DescribeInterval(hours).ToLowerInvariant());
     }
 
     async void SubInterval_Changed(object s, SelectionChangedEventArgs e)
@@ -558,29 +514,37 @@ public partial class MainWindow : Window
         SubsList.Children.Clear();
         var urls = SubUrls();
         SubsEmpty.Visibility = urls.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SubsEmpty.Text = Loc.I["no_subscriptions_yet"];
         foreach (var url in urls)
         {
             int count = rows.Count(r => r.S.Sub == url);
-            string host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "Subscription";
+            string host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : Loc.I["subscriptions"];
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var texts = new StackPanel();
-            texts.Children.Add(new TextBlock { Text = host, Foreground = Brushes.White, FontSize = 15.5, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock
+            {
+                Text = host, Foreground = Brushes.White, FontSize = 15.5, FontWeight = FontWeights.Bold,
+                FontFamily = Loc.DisplayFont, TextTrimming = TextTrimming.CharacterEllipsis
+            });
             var updated = SubRecord(url)?.LastSuccessUtc;
             texts.Children.Add(new TextBlock
             {
-                Text = (count == 1 ? "1 server" : $"{count} servers") +
-                       (updated == null ? " · not updated yet" : $" · updated {FormatWhen(updated.Value)}"),
+                Text = Loc.F("servers_count", count) +
+                       (updated == null ? " \u00B7 " + Loc.I["not_updated_yet"] : " \u00B7 " + Loc.F("summary_last_updated", FormatWhen(updated.Value))),
                 Foreground = B("#8A8A8A"), FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0),
-                TextWrapping = TextWrapping.Wrap
+                FontFamily = Loc.BodyFont, TextWrapping = TextWrapping.Wrap
             });
             grid.Children.Add(texts);
             var update = new Button
             {
-                Content = "Update",
+                Content = Loc.I["update_now"],
                 Tag = url,
                 Style = (Style)FindResource("PillGhost"),
+                Height = 38,
+                FontSize = 13.5,
+                FontFamily = Loc.DisplayFont,
                 VerticalAlignment = VerticalAlignment.Center
             };
             update.Click += SubUpdate_Click;
@@ -589,7 +553,7 @@ public partial class MainWindow : Window
             SubsList.Children.Add(new Border
             {
                 Background = B("#0B0B0B"), BorderBrush = B("#262626"), BorderThickness = new Thickness(1.5),
-                CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 12),
+                CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 10),
                 Child = grid
             });
         }
@@ -600,7 +564,7 @@ public partial class MainWindow : Window
         if (s is Button btn && btn.Tag is string url)
         {
             btn.IsEnabled = false;
-            btn.Content = "Updating…";
+            btn.Content = Loc.I["updating"];
             await SubscribeAsync(url);
             RebuildSubs();
         }
@@ -627,10 +591,10 @@ public partial class MainWindow : Window
     void ResetDiag()
     {
         if (DiagDnsDot == null || diagRunning) return;
-        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "idle", "Waiting");
-        SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "idle", "Waiting");
-        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "idle", "Waiting");
-        SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "idle", "Waiting");
+        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "idle", Loc.I["waiting"]);
+        SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "idle", Loc.I["waiting"]);
+        SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "idle", Loc.I["waiting"]);
+        SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "idle", Loc.I["waiting"]);
         DiagVerdict.Visibility = Visibility.Collapsed;
     }
 
@@ -651,61 +615,60 @@ public partial class MainWindow : Window
         if (diagRunning) return;
         if (Lb.SelectedItem is not Row r)
         {
-            DiagVerdictShow("No server selected", "Pick a server in the Servers list, then run diagnostics again.",
+            DiagVerdictShow(Loc.I["verdict_no_server_title"], Loc.I["verdict_no_server_body"],
                 "#FFB300", "#4D3A00", "#1A1405");
             return;
         }
         diagRunning = true;
         DiagRun.IsEnabled = false;
-        DiagRun.Content = "Checking…";
+        DiagRun.Content = Loc.I["checking"];
         DiagVerdict.Visibility = Visibility.Collapsed;
         try
         {
             var srv = r.S;
-            SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "run", "Checking…");
+            SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "run", Loc.I["checking"]);
             if (IPAddress.TryParse(srv.Address, out _))
-                SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "ok", "IP address, no DNS needed");
+                SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "ok", Loc.I["dns_ip"]);
             else
             {
                 try
                 {
                     var lookup = Dns.GetHostAddressesAsync(srv.Address);
                     if (await Task.WhenAny(lookup, Task.Delay(5000)) != lookup)
-                        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", "DNS did not answer in time");
+                        SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", Loc.I["dns_timeout"]);
                     else
                     {
                         var addrs = await lookup;
                         SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText,
                             addrs.Length > 0 ? "ok" : "err",
-                            addrs.Length > 0 ? $"{srv.Address} resolved to {addrs[0]}" : "No address found for this host");
+                            addrs.Length > 0 ? Loc.F("dns_ok", srv.Address, addrs[0]) : Loc.I["dns_empty"]);
                     }
                 }
                 catch (Exception ex)
                 {
-                    SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", $"DNS failed: {ex.Message}");
+                    SetDiagStep(DiagDnsDot, DiagDnsIcon, DiagDnsText, "err", Loc.F("dns_fail", ex.Message));
                 }
             }
 
-            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "run", "Checking…");
+            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "run", Loc.I["checking"]);
             int tcp = await Engine.TcpPingAsync(srv.Address, srv.Port);
             if (tcp < 0)
             {
-                SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "err", "Could not open a TCP connection");
-                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "err", "Not checked — the server is unreachable");
-                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "err", "Not checked — the server is unreachable");
-                DiagVerdictShow("Server unreachable",
-                    "The server did not answer. Pick another server, or update your subscriptions to get fresh ones.",
+                SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "err", Loc.I["tcp_fail"]);
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "err", Loc.I["not_checked_unreachable"]);
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "err", Loc.I["not_checked_unreachable"]);
+                DiagVerdictShow(Loc.I["verdict_unreachable_title"], Loc.I["verdict_unreachable_body"],
                     "#FF5252", "#5C1F1F", "#1A0707");
                 return;
             }
-            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "ok", $"Reachable in {tcp} ms");
+            SetDiagStep(DiagTcpDot, DiagTcpIcon, DiagTcpText, "ok", Loc.F("tcp_ok", tcp));
 
-            SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "run", "Checking…");
+            SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "run", Loc.I["checking"]);
             bool certWarn = false;
             if (srv.Security == "reality")
-                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", "REALITY handshake, no certificate involved");
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", Loc.I["tls_reality"]);
             else if (srv.Security != "tls")
-                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", "No TLS, so there is no certificate to verify");
+                SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok", Loc.I["tls_none"]);
             else
             {
                 try
@@ -716,28 +679,28 @@ public partial class MainWindow : Window
                         .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                     if (pins.Length > 0 && pins.Contains(cert.Hash))
                         SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok",
-                            $"Matches the pinned certificate · valid until {cert.NotAfter:yyyy-MM-dd}");
+                            Loc.F("tls_pinned_ok", cert.NotAfter.ToString("yyyy-MM-dd")));
                     else if (pins.Length > 0)
                     {
                         certWarn = true;
                         SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
-                            "The presented certificate differs from the pinned one");
+                            Loc.I["tls_pin_diff"]);
                     }
                     else if (cert.Bad)
                     {
                         certWarn = true;
                         SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
-                            "Certificate could not be verified — the connection passes anyway, by your setting");
+                            Loc.I["tls_unverified"]);
                     }
                     else
                         SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "ok",
-                            $"Certificate verifies normally · valid until {cert.NotAfter:yyyy-MM-dd}");
+                            Loc.F("tls_ok", cert.NotAfter.ToString("yyyy-MM-dd")));
                 }
                 catch (Exception ex)
                 {
                     certWarn = true;
                     SetDiagStep(DiagTlsDot, DiagTlsIcon, DiagTlsText, "warn",
-                        $"TLS check did not complete: {ex.Message}");
+                        Loc.F("tls_fail", ex.Message));
                 }
             }
 
@@ -745,39 +708,35 @@ public partial class MainWindow : Window
             bool proxyOk = false;
             if (!on)
                 SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "idle",
-                    "Connect first to test through the proxy");
+                    Loc.I["tunnel_connect_first"]);
             else
             {
-                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "run", "Checking…");
+                SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, "run", Loc.I["checking"]);
                 proxyOk = await Engine.HealthAsync();
                 SetDiagStep(DiagProxyDot, DiagProxyIcon, DiagProxyText, proxyOk ? "ok" : "err",
-                    proxyOk ? "The live tunnel answers" : "The live tunnel did not answer");
+                    Loc.I[proxyOk ? "tunnel_ok" : "tunnel_fail"]);
             }
 
             if (proxyChecked && !proxyOk)
-                DiagVerdictShow("Tunnel not answering",
-                    "The server is reachable, but traffic through the live tunnel did not answer. ÆNET keeps retrying the same server.",
+                DiagVerdictShow(Loc.I["verdict_tunnel_title"], Loc.I["verdict_tunnel_body"],
                     "#FF5252", "#5C1F1F", "#1A0707");
             else if (certWarn)
-                DiagVerdictShow("Works — certificate unverified",
-                    "The server answers. The certificate could not be verified, and the connection passes anyway because that is how you set ÆNET up. Nothing was blocked.",
+                DiagVerdictShow(Loc.I["verdict_works_unverified"], Loc.I["verdict_unverified_body"],
                     "#FFB300", "#4D3A00", "#1A1405");
             else
-                DiagVerdictShow("All good",
-                    proxyChecked
-                        ? "DNS, TCP, TLS and the proxy all answer normally."
-                        : "DNS, TCP and TLS answer normally. Connect to also test through the proxy.",
+                DiagVerdictShow(Loc.I["verdict_all_good"],
+                    Loc.I[proxyChecked ? "verdict_good_proxy" : "verdict_good_no_proxy"],
                     "#2ECC71", "#1E4D30", "#07170D");
         }
         catch (Exception ex)
         {
-            DiagVerdictShow("Diagnostics failed", ex.Message, "#FF5252", "#5C1F1F", "#1A0707");
+            DiagVerdictShow(Loc.I["verdict_failed_title"], ex.Message, "#FF5252", "#5C1F1F", "#1A0707");
         }
         finally
         {
             diagRunning = false;
             DiagRun.IsEnabled = true;
-            DiagRun.Content = "Run diagnostics";
+            DiagRun.Content = Loc.I["run_diagnostics"];
         }
     }
 
@@ -816,8 +775,8 @@ public partial class MainWindow : Window
         askingExit = true;
         try
         {
-            var msg = on ? "The connection will stop." : "ÆNET will close.";
-            if (Dlg.Confirm(this, "Exit ÆNET", msg, "Yes", "No")) { exiting = true; Close(); }
+            var msg = Loc.I[on ? "exit_connected" : "exit_plain"];
+            if (Dlg.Confirm(this, Loc.I["exit_title"], msg, Loc.I["yes"], Loc.I["no"])) { exiting = true; Close(); }
         }
         finally { askingExit = false; }
     }
@@ -843,8 +802,8 @@ public partial class MainWindow : Window
         if (Lb.SelectedItem is not Row sel)
         {
             Apply("Disconnected", rows.Count == 0
-                ? "No server selected. Click + to bring one in."
-                : "No server selected. Choose one below.", "");
+                ? Loc.I["no_server_add"]
+                : Loc.I["choose_server"], "");
             return;
         }
         int index = rows.IndexOf(sel);
@@ -963,7 +922,7 @@ public partial class MainWindow : Window
     {
         string t = "";
         try { t = Clipboard.GetText(); } catch { }
-        if (string.IsNullOrWhiteSpace(t)) { ShowInfo("Clipboard is empty", true); return; }
+        if (string.IsNullOrWhiteSpace(t)) { ShowInfo(Loc.I["clipboard_empty"], true); return; }
         await ImportAsync(t);
     }
 
@@ -979,15 +938,15 @@ public partial class MainWindow : Window
         var (ok, bad) = LinkParser.ParseAll(t);
         if (ok.Count == 0)
         {
-            ShowInfo(bad.Count > 0 ? bad[0] : "Copy a vless / vmess / trojan / ss link first then press +", true);
+            ShowInfo(bad.Count > 0 ? bad[0] : Loc.I["import_bad_link"], true);
             return;
         }
-        ShowInfo($"Added {AddServers(ok)} server(s)");
+        ShowInfo(Loc.F("import_added_count", AddServers(ok)));
     }
 
     async void TypeLink()
     {
-        var t = Dlg.Ask(this, "Add link", "Paste a vless, vmess, trojan or ss link, or a subscription link", "Add");
+        var t = Dlg.Ask(this, Loc.I["add_link_title"], Loc.I["add_link_desc"], Loc.I["add"]);
         if (!string.IsNullOrWhiteSpace(t)) await ImportAsync(t);
     }
 
@@ -1016,13 +975,13 @@ public partial class MainWindow : Window
     {
         if (subBusy)
         {
-            if (!quiet) ShowInfo("A subscription update is already running");
+            if (!quiet) ShowInfo(Loc.I["subscription_running"]);
             return false;
         }
         subBusy = true;
         try
         {
-            if (!url.StartsWith("http://") && !url.StartsWith("https://")) throw new FormatException("not an http link");
+            if (!url.StartsWith("http://") && !url.StartsWith("https://")) throw new FormatException(Loc.I["sub_invalid"]);
             var record = SubRecord(url, create: true);
             record.LastAttemptUtc = DateTime.UtcNow;
             SaveSubSettings(url);
@@ -1031,7 +990,7 @@ public partial class MainWindow : Window
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length > 2_000_000)
-                throw new FormatException("subscription too large");
+                throw new FormatException(Loc.I["sub_too_large"]);
             using var stream = await response.Content.ReadAsStreamAsync();
             using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
             var body = new System.Text.StringBuilder();
@@ -1042,12 +1001,12 @@ public partial class MainWindow : Window
                 var read = await reader.ReadAsync(buffer, 0, buffer.Length);
                 if (read == 0) break;
                 total += read;
-                if (total > 2_000_000) throw new FormatException("subscription too large");
+                if (total > 2_000_000) throw new FormatException(Loc.I["sub_too_large"]);
                 body.Append(buffer, 0, read);
             }
             var text = body.ToString();
             var (ok, _) = LinkParser.ParseAll(LinkParser.DecodeSubscription(text));
-            if (ok.Count == 0) throw new FormatException("no servers in this subscription");
+            if (ok.Count == 0) throw new FormatException(Loc.I["sub_empty"]);
 
             var beforeRows = rows.ToList();
             var selectedServer = (Lb.SelectedItem as Row)?.S;
@@ -1112,7 +1071,7 @@ public partial class MainWindow : Window
             SaveSubSettings(url);
             RefreshSubSettings();
             if (SubsPage.Visibility == Visibility.Visible) RebuildSubs();
-            if (!quiet) ShowInfo($"Subscription: {ok.Count} server(s)");
+            if (!quiet) ShowInfo(Loc.F("subscription_added", ok.Count));
             return true;
         }
         catch (Exception ex)
@@ -1127,18 +1086,18 @@ public partial class MainWindow : Window
 
     async void Sub_Click(object s, RoutedEventArgs e)
     {
-        var url = Dlg.Ask(this, "Add subscription", "Paste the subscription link", "Add");
+        var url = Dlg.Ask(this, Loc.I["add_subscription_title"], Loc.I["add_subscription_desc"], Loc.I["add"]);
         if (!string.IsNullOrWhiteSpace(url)) await SubscribeAsync(url);
     }
 
     async void UpdateSubs_Click(object s, RoutedEventArgs e)
     {
         var urls = SubUrls();
-        if (urls.Count == 0) { ShowInfo("No subscriptions yet"); return; }
-        ShowInfo("Updating...");
+        if (urls.Count == 0) { ShowInfo(Loc.I["no_subscriptions"]); return; }
+        ShowInfo(Loc.I["updating"]);
         int ok = 0;
         foreach (var u in urls) if (await SubscribeAsync(u)) ok++;
-        if (ok == urls.Count) ShowInfo($"Updated {ok} subscription(s)");
+        if (ok == urls.Count) ShowInfo(Loc.F("updated_subs", ok));
     }
 
     // ---------------------------------------------------------------- menus
@@ -1158,14 +1117,115 @@ public partial class MainWindow : Window
     void Add_Click(object s, RoutedEventArgs e) => ShowAddMenu(AddButton, PlacementMode.Bottom);
 
     void ShowAddMenu(FrameworkElement anchor, PlacementMode mode) => ShowMenu(anchor, mode,
-        ("Paste from clipboard", Paste), ("Type a link", TypeLink), ("Import file", ImportFile),
-        ("New empty server", () => New_Click(null, null)), ("Add subscription", () => Sub_Click(null, null)));
+        (Loc.I["paste_clipboard"], Paste), (Loc.I["type_link"], TypeLink), (Loc.I["import_file"], ImportFile),
+        (Loc.I["new_empty_server"], () => New_Click(null, null)), (Loc.I["add_subscription"], () => Sub_Click(null, null)));
 
-    void HeroPower_Click(object s, RoutedEventArgs e) => Power_Up(s, null);
+    void More_Click(object s, RoutedEventArgs e) => OpenDrawer();
 
-    void More_Click(object s, RoutedEventArgs e) => ShowMenu((FrameworkElement)s, PlacementMode.Bottom,
-        ("Add subscription", () => Sub_Click(null, null)), ("Update subscriptions", () => UpdateSubs_Click(null, null)),
-        ("Check for updates", CheckUpdates_Click), ("Core log", ShowLog), ("About", ShowAbout));
+    // ---------------------------------------------------------------- drawer
+    void OpenDrawer()
+    {
+        Scrim.Visibility = Visibility.Visible;
+        DrawerPanel.Visibility = Visibility.Visible;
+        DrawerShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(DrawerShift.X, 0, TimeSpan.FromMilliseconds(200))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        Scrim.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+    }
+
+    void CloseDrawer()
+    {
+        if (DrawerPanel.Visibility != Visibility.Visible) return;
+        var slide = new DoubleAnimation(0, Loc.IsRtl ? -304 : 304, TimeSpan.FromMilliseconds(160))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+        slide.Completed += (_, __) =>
+        {
+            DrawerPanel.Visibility = Visibility.Collapsed;
+            Scrim.Visibility = Visibility.Collapsed;
+        };
+        DrawerShift.BeginAnimation(TranslateTransform.XProperty, slide);
+        Scrim.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(160)));
+    }
+
+    void Scrim_Click(object s, MouseButtonEventArgs e) => CloseDrawer();
+
+    void Drawer_Click(object s, RoutedEventArgs e)
+    {
+        CloseDrawer();
+        if (s is FrameworkElement el && el.Tag is string view) ShowView(view);
+    }
+
+    void DrawerLog_Click(object s, RoutedEventArgs e) { CloseDrawer(); ShowLog(); }
+    void DrawerAbout_Click(object s, RoutedEventArgs e) { CloseDrawer(); ShowAbout(); }
+    void DrawerUpdates_Click(object s, RoutedEventArgs e) { CloseDrawer(); CheckUpdates_Click(); }
+
+    // ---------------------------------------------------------------- language and phone size
+    bool applyingLanguage;
+    bool fitted;
+
+    /// Arabic and English from the same window: the font pair, the reading direction and every
+    /// string the code owns are re-applied here, the bound ones follow the table on their own.
+    void ApplyLanguage()
+    {
+        var body = Loc.BodyFont;
+        FontFamily = body;
+        Resources["BodyFont"] = body;
+        Resources["DisplayFont"] = Loc.DisplayFont;
+        Root.FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        DrawerPanel.FlowDirection = Root.FlowDirection;
+        DrawerPanel.HorizontalAlignment = Loc.IsRtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        DrawerShift.X = Loc.IsRtl ? -304 : 304;
+        if (LangCombo != null)
+        {
+            applyingLanguage = true;
+            try
+            {
+                foreach (ComboBoxItem item in LangCombo.Items)
+                    if ((item.Tag as string) == Loc.I.Choice) LangCombo.SelectedItem = item;
+            }
+            finally { applyingLanguage = false; }
+        }
+        if (Lb?.ItemsSource == null) return;
+        Apply(lastState, "", "");
+        RefreshChrome();
+    }
+
+    // ---------------------------------------------------------------- preview renderer
+    /// a few measured pings so the card states show up in the rendered screens
+    internal void ShotPings()
+    {
+        var values = new[] { "48 ms", "96 ms", "fail" };
+        for (int i = 0; i < rows.Count && i < values.Length; i++) rows[i].Ping = values[i];
+        RefreshChrome();
+    }
+
+    internal void ShotView(string view) => ShowView(view);
+
+    internal void ShotDrawer()
+    {
+        Scrim.Visibility = Visibility.Visible;
+        Scrim.Opacity = 1;
+        DrawerPanel.Visibility = Visibility.Visible;
+        DrawerShift.BeginAnimation(TranslateTransform.XProperty, null);
+        DrawerShift.X = 0;
+    }
+
+    void Lang_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (applyingLanguage) return;
+        if (LangCombo.SelectedItem is ComboBoxItem item && item.Tag is string choice) Loc.I.SetChoice(choice);
+    }
+
+    /// the M31 screen is 1080x2340 at 420dpi, which is 412x892 dp: the window keeps that client area
+    void FitPhoneClient()
+    {
+        if (fitted) return;
+        fitted = true;
+        var chromeW = Width - ActualWidth;
+        var chromeH = Height - ActualHeight;
+        Width = 412 + (chromeW > 0 ? chromeW : 0);
+        Height = 892 + (chromeH > 0 ? chromeH : 0);
+    }
 
     void CheckUpdates_Click() => _ = CheckForUpdatesAsync(true);
 
@@ -1178,18 +1238,18 @@ public partial class MainWindow : Window
             var current = UpdateManager.CurrentVersion;
             if (release.Version.CompareTo(current) <= 0)
             {
-                if (manual) Dlg.Info(this, "ÆNET is up to date", $"You are using version {current}");
+                if (manual) Dlg.Info(this, Loc.I["up_to_date"], Loc.F("you_use_version", current));
                 return;
             }
 
-            var notes = string.IsNullOrWhiteSpace(release.Notes) ? "No release notes were provided" : release.Notes.Trim();
+            var notes = string.IsNullOrWhiteSpace(release.Notes) ? Loc.I["update_notes_missing"] : release.Notes.Trim();
             if (notes.Length > 1200) notes = notes.Substring(0, 1200) + "…";
-            var prompt = $"Version {release.Version} is available\nCurrent version: {current}\n\n{notes}\n\nDownload and verify the update?";
-            if (!Dlg.Confirm(this, "ÆNET update available", prompt, "Download", "Later")) return;
+            var prompt = Loc.F("update_prompt", release.Version, current, notes);
+            if (!Dlg.Confirm(this, Loc.I["update_available"], prompt, Loc.I["download_action"], Loc.I["later"])) return;
             userAcceptedUpdate = true;
 
             var installer = await UpdateManager.DownloadAndVerifyAsync(release, () => on);
-            if (!Dlg.Confirm(this, "Update verified", $"SHA-256 verification succeeded for {release.InstallerName}\n\nRun the installer now? ÆNET will close during installation", "Install", "Later"))
+            if (!Dlg.Confirm(this, Loc.I["update_verified_title"], Loc.F("update_verified_body", release.InstallerName), Loc.I["install_action"], Loc.I["later"]))
             {
                 try { File.Delete(installer); } catch { }
                 return;
@@ -1201,7 +1261,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (manual || userAcceptedUpdate) Dlg.Info(this, "Update check failed", ex.Message);
+            if (manual || userAcceptedUpdate) Dlg.Info(this, Loc.I["update_failed_title"], ex.Message);
         }
     }
     void ShowLog()
@@ -1215,19 +1275,19 @@ public partial class MainWindow : Window
         }
         catch { text = ""; }
         if (text.Length > 40_000) text = text.Substring(text.Length - 40_000);
-        Dlg.Text(this, "Core log", text.Length == 0 ? "(empty. The log exists while the tunnel runs)" : text);
+        Dlg.Text(this, Loc.I["log_title"], text.Length == 0 ? Loc.I["empty_log"] : text);
     }
 
     void ShowAbout()
     {
         var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        Dlg.Info(this, "About ÆNET", $"Version {v.Major}.{v.Minor}.{v.Build}\n\nVLESS, VMess, Trojan and Shadowsocks over the Xray core.");
+        Dlg.Info(this, Loc.I["about_title"], Loc.F("about_version", $"{v.Major}.{v.Minor}.{v.Build}"));
     }
 
     // ---------------------------------------------------------------- delete
     void DeleteRow(Row r)
     {
-        if (!Dlg.Confirm(this, "Delete server", $"Delete \"{r.S.Name}\"?", "Delete", "Cancel", true)) return;
+        if (!Dlg.Confirm(this, Loc.I["delete_server_title"], Loc.F("confirm_delete", r.S.Name), Loc.I["delete"], Loc.I["cancel"], true)) return;
         int i = rows.IndexOf(r);
         rows.Remove(r);
         Save();
@@ -1247,7 +1307,7 @@ public partial class MainWindow : Window
     void DeleteAll_Click(object s, RoutedEventArgs e)
     {
         if (rows.Count == 0) return;
-        if (!Dlg.Confirm(this, "Delete all", "Delete all servers?", "Delete all", "Cancel", true)) return;
+        if (!Dlg.Confirm(this, Loc.I["delete_all_title"], Loc.I["delete_all_ask"], Loc.I["delete_all_servers"], Loc.I["cancel"], true)) return;
         rows.Clear();
         Save();
         Lb.SelectedItem = null;
@@ -1316,7 +1376,7 @@ public partial class MainWindow : Window
         Store.SaveSelected(i);
         Save();
         RefreshChrome();
-        ShowInfo("Saved. Reconnect to apply");
+        ShowInfo(Loc.I["saved_reconnect"]);
     }
 
     void Edit_Click(object s, RoutedEventArgs e)
@@ -1328,7 +1388,7 @@ public partial class MainWindow : Window
     {
         var n = ServerEditor.Show(this, null);
         if (n == null) return;
-        ShowInfo(AddServers(new[] { n }) > 0 ? "Server added" : "This server already exists");
+        ShowInfo(Loc.I[AddServers(new[] { n }) > 0 ? "server_added" : "server_exists"]);
     }
 
     static bool InButton(object o)
@@ -1353,14 +1413,13 @@ public partial class MainWindow : Window
         try
         {
             var c = await CertFetcher.FetchAsync(r.S.Address, r.S.Port, r.S.Sni.Length > 0 ? r.S.Sni : r.S.Address);
-            var msg = $"Subject: {c.Subject}\nIssuer: {c.Issuer}\nValid until: {c.NotAfter:yyyy-MM-dd}\n\n" +
-                      "Pinning trusts THIS certificate only, even if expired. The app already does this by itself when the normal check fails. Use this to force it on a network you trust.";
-            if (!Dlg.Confirm(this, "Pin certificate", msg, "Pin it", "Cancel", true)) return;
+            var msg = Loc.F("pin_body", c.Subject, c.Issuer, c.NotAfter.ToString("yyyy-MM-dd"));
+            if (!Dlg.Confirm(this, Loc.I["pin_title"], msg, Loc.I["pin_action"], Loc.I["cancel"], true)) return;
             r.S.Pin = c.Hash;
             r.Refresh();
             Save();
             RefreshChrome();
-            ShowInfo("Certificate pinned. Reconnect to apply");
+            ShowInfo(Loc.I["certificate_pinned"]);
         }
         catch (Exception ex) { ShowInfo(ex.Message, true); }
     }
