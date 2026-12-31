@@ -14,6 +14,7 @@
             <Setter Property="Visibility" Value="Collapsed" />
         </Style>
         <SolidColorBrush x:Key="Card" Color="#0B0B0B" />
+        <SolidColorBrush x:Key="DrawerBg" Color="#060606" />
         <SolidColorBrush x:Key="CardSel" Color="#161616" />
         <SolidColorBrush x:Key="Stroke" Color="#262626" />
         <SolidColorBrush x:Key="Grey" Color="#8A8A8A" />
@@ -896,7 +897,7 @@
         <!-- ================= drawer ================= -->
         <Grid x:Name="Scrim" Grid.RowSpan="2" Background="#99000000" Visibility="Collapsed" MouseLeftButtonDown="Scrim_Click" />
 
-        <Border x:Name="DrawerPanel" Grid.RowSpan="2" Width="304" HorizontalAlignment="Right" Background="{StaticResource Card}"
+        <Border x:Name="DrawerPanel" Grid.RowSpan="2" Width="304" HorizontalAlignment="Right" Background="{StaticResource DrawerBg}"
                 FlowDirection="LeftToRight" Visibility="Collapsed">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="DrawerShift" X="304" />
