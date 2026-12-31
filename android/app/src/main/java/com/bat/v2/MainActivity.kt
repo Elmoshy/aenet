@@ -40,6 +40,7 @@ import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Diagnose
+import com.bat.v2.core.FastestServerSelector
 import com.bat.v2.core.LinkBuilder
 import com.bat.v2.core.LinkParser
 import com.bat.v2.core.Server
@@ -80,6 +81,8 @@ class MainActivity : AppCompatActivity() {
 
     private var connecting = false
     private var connectAttempt = 0
+    private var connectFastestPending = false
+    private var pendingFastestServerId: String? = null
     private var listSig = Int.MIN_VALUE
 
     // active section: 0 servers, 1 subscriptions, 2 diagnose, 3 settings
@@ -123,6 +126,8 @@ class MainActivity : AppCompatActivity() {
         // a rotation keeps the connect in flight only while the engine still reports CONNECTING
         connecting = savedInstanceState?.getBoolean("connecting", false) == true &&
             Guard.state == V2rayConstants.CONNECTION_STATES.CONNECTING
+        connectFastestPending = savedInstanceState?.getBoolean("connectFastestPending", false) == true
+        pendingFastestServerId = savedInstanceState?.getString("pendingFastestServerId")
 
         // the stored order is the display order: a ping sort saves its ranking there
         servers.addAll(store.load())
@@ -148,6 +153,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
+        findViewById<ImageButton>(R.id.btnConnectFastest).apply {
+            setOnClickListener { connectFastest() }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) tooltipText = getString(R.string.connect_fastest)
+        }
         findViewById<View>(R.id.btnMore).setOnClickListener { drawerLayout.openDrawer(Gravity.RIGHT) }
         drawerNavigation.setNavigationItemSelectedListener { item ->
             drawerLayout.closeDrawer(Gravity.RIGHT)
@@ -195,14 +204,20 @@ class MainActivity : AppCompatActivity() {
         outState.putInt("tab", tab)
         outState.putBoolean("favOnly", favOnly)
         outState.putBoolean("connecting", connecting)
+        outState.putBoolean("connectFastestPending", connectFastestPending)
+        outState.putString("pendingFastestServerId", pendingFastestServerId)
     }
 
     override fun onResume() {
         super.onResume()
-        Guard.onChange = { runOnUiThread { render() } }
+        Guard.onChange = { runOnUiThread { render(); continuePendingFastestConnection() } }
         // a measurement that finished while another screen was in front lands here
         Pinger.onUpdate = { s, d, err -> onPingDone(s, d, err) }
-        if (!Pinger.pinging()) refreshList()
+        continuePendingFastestConnection()
+        if (!Pinger.pinging()) {
+            refreshList()
+            if (connectFastestPending) finishFastestSelection()
+        }
         // an automatic update may start/finish while this screen is visible
         SubUpdater.onChanged = {
             if (!isDestroyed) {
@@ -411,6 +426,11 @@ class MainActivity : AppCompatActivity() {
             Engine.stop(this); KeepService.showDisconnected(this); connecting = false; render(); return
         }
         val s = selected() ?: run { toast(getString(R.string.toast_add_server_first)); return }
+        connectTo(s)
+    }
+
+    /** Shared manual-connect path used by the power control and the fastest-server action. */
+    private fun connectTo(s: Server) {
         showError(null)
         Guard.userStopped = false
         connecting = true
@@ -445,6 +465,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun connectFastest() {
+        if (connectFastestPending || servers.isEmpty()) return
+        showError(null)
+        connectFastestPending = true
+        scrollToTopAfterPing = false
+        servers.toList().forEach { pingOne(it) }
+        if (!Pinger.pinging()) finishFastestSelection()
+    }
+
+    private fun finishFastestSelection() {
+        if (!connectFastestPending || Pinger.pinging()) return
+        connectFastestPending = false
+        val fastest = FastestServerSelector.select(servers, Guard.pings) ?: return
+        store.selectedId = fastest.id
+        adapter.notifyDataSetChanged()
+        render()
+        if (Guard.state == V2rayConstants.CONNECTION_STATES.DISCONNECTED && !connecting) {
+            connectTo(fastest)
+            return
+        }
+
+        // A selected server change is an explicit user request, so stop manually first. Keep the
+        // stop guard active until the engine reports DISCONNECTED, then use the same connect path.
+        connectAttempt++
+        connecting = false
+        pendingFastestServerId = fastest.id
+        Guard.manualStop()
+        try { Engine.stop(this) } catch (e: Exception) { AppLog.add("manual stop failed: " + (e.message ?: e.toString())) }
+        if (KeepService.isRunning()) KeepService.showDisconnected(this)
+        render()
+        continuePendingFastestConnection()
+    }
+
+    private fun continuePendingFastestConnection() {
+        val id = pendingFastestServerId ?: return
+        if (isDestroyed || Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) return
+        pendingFastestServerId = null
+        servers.firstOrNull { it.id == id }?.let { connectTo(it) }
+    }
+
     // ---------------------------------------------------------------- ping
     private fun pingAll() {
         showError(null)
@@ -470,18 +530,20 @@ class MainActivity : AppCompatActivity() {
      */
     private fun onPingDone(s: Server, d: Long, err: String?) {
         if (isDestroyed) return
+        val automaticSelection = connectFastestPending
         if (!Pinger.pinging()) {
             sortByPing()
             if (scrollToTopAfterPing) {
                 scrollToTopAfterPing = false
                 rv.scrollToPosition(0)
             }
+            if (connectFastestPending) finishFastestSelection()
         } else {
             val i = visible.indexOfFirst { it.id == s.id }
             if (i >= 0) adapter.notifyItemChanged(i)
         }
         render()
-        if (err != null && s.id == selected()?.id) showError(err)
+        if (!automaticSelection && err != null && s.id == selected()?.id) showError(err)
     }
 
     /**
