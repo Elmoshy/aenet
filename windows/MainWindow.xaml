@@ -552,7 +552,7 @@
                                                 </Canvas>
                                             </Viewbox>
                                         </Button>
-                                        <TextBlock Grid.Column="4" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
+                                        <TextBlock Grid.Column="4" FlowDirection="LeftToRight" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
                                                    FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" />
                                     </Grid>
 
@@ -568,7 +568,7 @@
                                         <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{Binding CertDotBrush}"
                                                  Margin="6,0,2,0" VerticalAlignment="Center" Visibility="{Binding CertDotVisibility}"
                                                  ToolTip="{Binding CertLong}" />
-                                        <TextBlock Grid.Column="2" FontFamily="{DynamicResource BodyFont}" Text="{Binding HostPort}" Foreground="{StaticResource Grey}"
+                                        <TextBlock Grid.Column="2" FlowDirection="LeftToRight" FontFamily="{DynamicResource BodyFont}" Text="{Binding HostPort}" Foreground="{StaticResource Grey}"
                                                    FontSize="11.5" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="3" FontFamily="{DynamicResource BodyFont}" Text="{Binding Transport}" Foreground="{StaticResource Grey}"
                                                    FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
