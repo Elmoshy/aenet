@@ -1,5 +1,4 @@
-﻿using System.IO;
-using System.Windows;
+﻿using System.Windows;
 
 namespace BatV2;
 
@@ -17,24 +16,6 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // the UI preview renderer runs alone: no single instance, no proxy, no engine
-        if (e.Args.Length >= 2 && e.Args[0].Trim('"') == "--shot")
-        {
-            // StartupUri is left alone: WPF creates that window after this method returns,
-            // and the renderer exits the process before then
-            try
-            {
-                Shot.Run(e.Args[1].Trim('"'));
-                Environment.Exit(0);
-            }
-            catch (Exception ex)
-            {
-                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "aenet-shot-error.txt"), ex.ToString()); } catch { }
-                Environment.Exit(1);
-            }
-            return;
-        }
-
         bool first;
         single = new Mutex(true, @"Local\AENET-single-instance", out first);
         showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\AENET-show");
