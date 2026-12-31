@@ -177,7 +177,10 @@ jobs:
               | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
               | head -n 1 | tr -d '[:space:]'
           }
-          TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+                   --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\")][0].tag_name")"
+          [ -n "$TAG" ] || TAG="v2.1.3"
+          echo "signing reference release: $TAG"
           mkdir -p "$RUNNER_TEMP/aenet-reference"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern 'AENET-Android-universal-*.apk' --dir "$RUNNER_TEMP/aenet-reference"
