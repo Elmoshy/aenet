@@ -16,3 +16,9 @@ Thanks for helping. Keep changes small and focused, one topic per pull request.
 ## Releases
 Maintainers push a tag like `v1.0.0`. The `Release` workflow builds Android and Windows and publishes
 the assets with a `SHA256SUMS.txt` file.
+
+Every release carries the Android APKs under both naming schemes: the current `AENET-Android-universal-<tag>.apk`,
+`AENET-Android-universal-64-<tag>.apk` and `AENET-Android-universal-32-<tag>.apk`, and the same builds again as
+`AENET-Android-arm64-v8a-<tag>.apk` and `AENET-Android-armeabi-v7a-<tag>.apk`. An installed app only knows the
+names that existed in its own version, so both sets stay in every release, and every asset is listed in
+`SHA256SUMS.txt`. Names can change again later without stranding anyone, as long as the old ones keep shipping.
