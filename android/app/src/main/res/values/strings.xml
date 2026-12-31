@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ÆNET</string>
+    <string name="home">Home</string>
     <string name="ping_all_servers">Ping all servers</string>
     <string name="connect_fastest">Connect fastest</string>
     <string name="open_navigation_drawer">Open navigation drawer</string>
