@@ -18,6 +18,21 @@ public static class Shot
 
     public static void Run(string folder)
     {
+        try
+        {
+            Render(folder);
+        }
+        catch (Exception ex)
+        {
+            // the workflow prints this file when the render fails
+            try { Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, "error.txt"), ex.ToString()); } catch { }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "aenet-shot-error.txt"), ex.ToString()); } catch { }
+            throw;
+        }
+    }
+
+    static void Render(string folder)
+    {
         Directory.CreateDirectory(folder);
         foreach (var language in new[] { "en", "ar" })
         {
