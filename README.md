@@ -29,8 +29,8 @@
 | Device | File |
 |---|---|
 | Android, any | `AENET-Android-universal-<tag>.apk` |
-| Android 64-bit | `AENET-Android-arm64-v8a-<tag>.apk` |
-| Android 32-bit | `AENET-Android-armeabi-v7a-<tag>.apk` |
+| Android 64-bit | `AENET-Android-universal-64-<tag>.apk` |
+| Android 32-bit | `AENET-Android-universal-32-<tag>.apk` |
 | Windows 10 / 11 | `AENET-Windows-<tag>-Setup.exe` or `-Portable.zip` |
 
 Verify a download with `Get-FileHash <file> -Algorithm SHA256` and compare it with `SHA256SUMS.txt`.
