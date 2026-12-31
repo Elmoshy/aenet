@@ -227,6 +227,9 @@
     <string name="reconnecting">جاري إعادة الاتصال…</string>
     <string name="notification_monitor_channel">مراقبة الاتصال</string>
     <string name="notification_monitor_title">عناصر التحكم في اتصال ÆNET</string>
+    <string name="notification_monitor_active">الاتصال شغال في الخلفية</string>
+    <string name="notification_disconnected_title">ÆNET غير متصل</string>
+    <string name="notification_disconnected_text">آخر حركة: ↓%1$s | ↑%2$s</string>
     <string name="notification_boot_channel">التشغيل بعد إعادة التشغيل</string>
     <string name="notification_boot_title">ÆNET بيعيد الاتصال بعد إعادة التشغيل</string>
     <string name="cert_reality_label">Reality</string>
