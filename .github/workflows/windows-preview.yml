@@ -4,6 +4,11 @@ name: Windows UI preview
 # docs/screenshots so the match with the Android screens can be judged. Manual only: the release
 # build in windows.yml is untouched.
 on:
+  push:
+    branches: [feat/windows-phone-ui]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-preview.yml'
   workflow_dispatch:
 
 permissions:
