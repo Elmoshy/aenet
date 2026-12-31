@@ -1,6 +1,12 @@
 # Changelog
 All notable changes are listed here. Format based on Keep a Changelog.
 
+## [2.2.0]
+### Changed
+- Both apps: server cards are one row each, country flags are drawn from the country code instead of the emoji font, and Home is at the top of the side drawer.
+- Windows: fixed 549x595 window with a left rail for the power button and the ping, duration, download and upload figures, servers in a single column, download and upload speeds read from the network adapters, a darker drawer, hover and press feedback, and minimize to the tray.
+- Android: redesigned connection screen, fastest-server button, a manual disconnect that stays disconnected, one notification instead of two, and an updater that picks the APK matching the installed build.
+
 ## [2.1.3]
 ### Fixed
 - Android: the app could reconnect over and over and cut the connection each time. One drop could queue two recoveries and every recovery restarts the tunnel, and a start that took longer than 12 seconds was started a second time while the first one was still connecting. The guard now runs one recovery at a time, keeps at least 20 seconds between them, backs off exponentially after a failed attempt (15s doubling to 5 minutes), ignores probes during the first 20 seconds after a connect, and never stops a tunnel that is still starting. A user stop cancels any queued recovery.
