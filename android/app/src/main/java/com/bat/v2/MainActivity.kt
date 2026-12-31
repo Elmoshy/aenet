@@ -320,16 +320,12 @@ class MainActivity : AppCompatActivity() {
             imgPowerRing.visibility = View.GONE
         }
         val p = s?.let { Guard.pings[it.id] }
-        tvSub.visibility = View.VISIBLE
+        tvSub.visibility = if (connected) View.GONE else View.VISIBLE
         tvSub.text = when {
             s == null -> getString(R.string.no_server_selected_add)
             busy -> getString(R.string.selected_server_connecting, ServerBadge.displayName(s.name))
             connected -> ServerBadge.displayName(s.name)
             else -> getString(R.string.selected_server_label, ServerBadge.displayName(s.name))
-        }
-        findViewById<TextView>(R.id.tvRoute).apply {
-            visibility = if (connected && s != null) View.VISIBLE else View.GONE
-            if (connected && s != null) text = "${s.network}/${s.security}"
         }
         findViewById<View>(R.id.metricsLeft).visibility = if (connected) View.VISIBLE else View.GONE
         findViewById<View>(R.id.metricsRight).visibility = if (connected) View.VISIBLE else View.GONE

@@ -28,8 +28,6 @@ class ServerAdapter(
         val liveDot: View = v.findViewById(R.id.liveDot)
         val name: TextView = v.findViewById(R.id.tvName)
         val proto: TextView = v.findViewById(R.id.tvProto)
-        val host: TextView = v.findViewById(R.id.tvHost)
-        val net: TextView = v.findViewById(R.id.tvNet)
         val certDot: View = v.findViewById(R.id.certDot)
         val ping: TextView = v.findViewById(R.id.tvPing)
         val favorite: ImageButton = v.findViewById(R.id.btnFavorite)
@@ -57,8 +55,6 @@ class ServerAdapter(
         h.name.text = ServerBadge.displayName(s.name)
         h.name.typeface = AppFonts.display(ctx)
         h.proto.text = s.protocol.uppercase()
-        h.host.text = "${s.address}:${s.port}"
-        h.net.text = "${s.network}/${s.security}" + if (s.fragment) " · " + ctx.getString(R.string.fragment) else ""
 
         val cert = CertUi.of(ctx, s)
         val tlsCertificate = s.security.equals("tls", ignoreCase = true)
