@@ -142,6 +142,10 @@ class UiPreviewScreenshotsTest {
                 val pingButton = activity.findViewById<View>(R.id.btnPing)
                 val menuButton = activity.findViewById<View>(R.id.btnMore)
                 assertTrue("hamburger remains on the physical right", menuButton.left > pingButton.left)
+                val homeItem = navigation.menu.findItem(R.id.nav_home)
+                assertTrue("Home is the first section", navigation.menu.getItem(0).itemId == R.id.nav_home)
+                assertEquals(if (locale == "ar") "الرئيسية" else "Home", homeItem.title.toString())
+                assertTrue(homeItem.isChecked)
                 assertTrue(navigation.menu.findItem(R.id.nav_subscriptions).isVisible)
                 assertTrue(navigation.menu.findItem(R.id.nav_diagnose).isVisible)
                 assertTrue(navigation.menu.findItem(R.id.nav_settings).isVisible)
@@ -149,6 +153,19 @@ class UiPreviewScreenshotsTest {
             }
             instrumentation.waitForIdleSync()
             saveScreen(instrumentation.uiAutomation, output, "$profile-drawer.png")
+
+            scenario.onActivity { activity ->
+                val navigation = activity.findViewById<com.google.android.material.navigation.NavigationView>(R.id.navigationView)
+                navigation.menu.performIdentifierAction(R.id.nav_home, 0)
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageServers).visibility)
+                navigation.menu.performIdentifierAction(R.id.nav_settings, 0)
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageSettings).visibility)
+                assertTrue("brand is clickable", activity.findViewById<View>(R.id.brandHome).isClickable)
+                activity.findViewById<View>(R.id.brandHome).performClick()
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageServers).visibility)
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.pageSettings).visibility)
+                assertTrue(navigation.menu.findItem(R.id.nav_home).isChecked)
+            }
 
             if (profile.startsWith("small")) {
                 scenario.onActivity { activity ->
