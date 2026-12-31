@@ -293,7 +293,8 @@ public class Row : INotifyPropertyChanged
 
     static Color Tone(string hex)
     {
-        var c = (Color)ColorConverter.ConvertFromString(hex);
+        if (hex == null || hex.Length != 6) return Color.FromRgb(0x16, 0x16, 0x16);
+        var c = (Color)ColorConverter.ConvertFromString("#" + hex);
         const double k = 0.88;
         return Color.FromRgb((byte)(c.R * k), (byte)(c.G * k), (byte)(c.B * k));
     }
