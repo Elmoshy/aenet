@@ -193,8 +193,7 @@ public partial class MainWindow : Window
             guardServers = null;
         }
         // Android shows the download/upload and ping/duration tiles only while connected
-        MetricsLeft.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        MetricsRight.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        MetricsRail.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         liveName = state == "Connected" && detail.Length > 0
             ? detail.Split(new[] { " (compat TLS " }, StringSplitOptions.None)[0]
             : null;
