@@ -909,6 +909,17 @@
             </Border.RenderTransform>
             <ScrollViewer VerticalScrollBarVisibility="Hidden">
                 <StackPanel x:Name="DrawerContent" Margin="0,16,0,16">
+                    <Button x:Name="DrawerHome" Style="{StaticResource DrawerItem}" Tag="servers" Click="Drawer_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="24" Height="24" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round" Data="M3,11.5 L12,4 L21,11.5 M5.5,10 L5.5,20 L18.5,20 L18.5,10" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{Binding [home], Source={x:Static loc:Loc.I}}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="DrawerSubs" Style="{StaticResource DrawerItem}" Tag="subs" Click="Drawer_Click">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="24" Height="24" VerticalAlignment="Center">
