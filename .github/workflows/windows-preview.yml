@@ -36,6 +36,8 @@ jobs:
           $shots = Join-Path $env:GITHUB_WORKSPACE "shots"
           $p = Start-Process -FilePath "out\AENET.exe" -ArgumentList "--shot", "`"$shots`"" -Wait -PassThru
           Write-Host "exit code: $($p.ExitCode)"
+          $err = Join-Path $shots "error.txt"
+          if (Test-Path $err) { Write-Host "::error::the renderer failed"; Get-Content $err }
           if (-not (Test-Path $shots)) { Write-Host "::error::no screenshot folder was written"; exit 1 }
           Get-ChildItem $shots | Select-Object Name, Length | Format-Table
           if ((Get-ChildItem $shots -Filter *.png).Count -lt 8) { Write-Host "::error::expected eight rendered screens"; exit 1 }
@@ -43,7 +45,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aenet-windows-ui-preview
-          path: shots/*.png
+          path: |
+            shots/*.png
+            shots/error.txt
           if-no-files-found: error
           retention-days: 7
 
