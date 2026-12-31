@@ -54,6 +54,10 @@
             <Setter Property="Width" Value="38" />
             <Setter Property="Height" Value="38" />
         </Style>
+        <Style x:Key="RowBtnTight" TargetType="Button" BasedOn="{StaticResource IconBtn}">
+            <Setter Property="Width" Value="21" />
+            <Setter Property="Height" Value="28" />
+        </Style>
 
         <!-- white pill: Add subscription, Run diagnostics (height 48, radius 24) -->
         <Style x:Key="PillLight" TargetType="Button">
@@ -339,18 +343,18 @@
 
         <!-- server card: 16 radius, 1.5 stroke, 16/4/16/8 padding, 10 gap -->
         <!-- two cards side by side in the wider canvas -->
-        <ItemsPanelTemplate x:Key="TwoColumn">
-            <UniformGrid Columns="2" />
+        <ItemsPanelTemplate x:Key="NodeColumn">
+            <StackPanel Orientation="Vertical" />
         </ItemsPanelTemplate>
 
         <Style TargetType="ListBoxItem">
-            <Setter Property="Margin" Value="0,0,8,10" />
+            <Setter Property="Margin" Value="0,0,0,7" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="card" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}"
-                                BorderThickness="1.5" CornerRadius="16" Padding="16,4,16,8">
+                                BorderThickness="1.5" CornerRadius="12" Height="40" Padding="8,0,5,0">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -369,7 +373,7 @@
         </Style>
 
         <Style x:Key="NodeList" TargetType="ListBox">
-            <Setter Property="ItemsPanel" Value="{StaticResource TwoColumn}" />
+            <Setter Property="ItemsPanel" Value="{StaticResource NodeColumn}" />
             <Setter Property="Padding" Value="0,0,0,14" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -426,95 +430,94 @@
         <Grid Grid.Row="1">
             <!-- ================= servers ================= -->
             <Grid x:Name="ServersPage">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="156" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                <!-- connection controls sit on the screen surface: no panel behind the power circle -->
-                <StackPanel Grid.Row="0" Margin="16,8,16,4">
-                    <Grid x:Name="MetricsRow" FlowDirection="LeftToRight">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" FlowDirection="LeftToRight" Margin="16,6,0,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                        <!-- download over upload, left of the power circle -->
-                        <StackPanel x:Name="MetricsLeft" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed">
-                            <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,4">
-                                <StackPanel>
-                                    <TextBlock x:Name="DownText" Text="&#x2014;" Foreground="White" FontSize="12" FontWeight="Bold"
-                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding [download], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
-                                               Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,1,0,0" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,4" Margin="0,6,0,0">
-                                <StackPanel>
-                                    <TextBlock x:Name="UpText" Text="&#x2014;" Foreground="White" FontSize="12" FontWeight="Bold"
-                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding [upload], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
-                                               Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,1,0,0" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                    <Border x:Name="Power" Grid.Row="0" Width="96" Height="96" CornerRadius="48"
+                            Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
+                            Cursor="Hand" MouseLeftButtonUp="Power_Up"
+                            ToolTip="{Binding [connect], Source={x:Static loc:Loc.I}}">
+                        <Grid>
+                            <Viewbox x:Name="PowerRing" Width="96" Height="96" Visibility="Collapsed">
+                                <Canvas Width="148" Height="148">
+                                    <Path Stroke="#FFFFFF" StrokeThickness="3" StrokeStartLineCap="Round"
+                                          Data="M74,3 A71,71 0,0 1,145 74" />
+                                </Canvas>
+                            </Viewbox>
+                            <Viewbox Width="42" Height="42" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path x:Name="PowerIcon" Fill="#8A8A8A"
+                                          Data="M13,3h-2v10h2V3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z" />
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+                    </Border>
 
-                        <!-- 112dp power circle, 3dp ring, glyph 48dp -->
-                        <Border x:Name="Power" Grid.Column="1" Width="112" Height="112" CornerRadius="56"
-                                Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="3"
-                                Cursor="Hand" MouseLeftButtonUp="Power_Up"
-                                ToolTip="{Binding [connect], Source={x:Static loc:Loc.I}}">
-                            <Grid>
-                                <Viewbox x:Name="PowerRing" Width="112" Height="112" Visibility="Collapsed">
-                                    <Canvas Width="148" Height="148">
-                                        <Path Stroke="#FFFFFF" StrokeThickness="3" StrokeStartLineCap="Round"
-                                              Data="M74,3 A71,71 0,0 1,145 74" />
-                                    </Canvas>
-                                </Viewbox>
-                                <Viewbox Width="48" Height="48" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path x:Name="PowerIcon" Fill="#8A8A8A"
-                                              Data="M13,3h-2v10h2V3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z" />
-                                    </Canvas>
-                                </Viewbox>
-                            </Grid>
-                        </Border>
-
-                        <!-- ping over duration, right of the power circle -->
-                        <StackPanel x:Name="MetricsRight" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed">
-                            <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,4">
-                                <StackPanel>
-                                    <TextBlock x:Name="PingMetricText" Text="&#x2014;" Foreground="{StaticResource Grey}" FontSize="12" FontWeight="Bold"
-                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding [ping], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
-                                               Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,1,0,0" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,4" Margin="0,6,0,0">
-                                <StackPanel>
-                                    <TextBlock x:Name="DurationText" Text="&#x2014;" Foreground="White" FontSize="12" FontWeight="Bold"
-                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding [duration], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
-                                               Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,1,0,0" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Grid>
-
-                    <TextBlock x:Name="Status" Text="{Binding [status_disconnected], Source={x:Static loc:Loc.I}}"
-                               Foreground="{StaticResource Grey}" FontSize="21" FontWeight="Bold" TextAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Margin="0,8,0,0" />
-                    <TextBlock x:Name="SubText" FontFamily="{DynamicResource BodyFont}" Text="{Binding [no_server_selected], Source={x:Static loc:Loc.I}}"
-                               Foreground="{StaticResource Grey2}" FontSize="12" TextAlignment="Center"
+                    <TextBlock x:Name="Status" Grid.Row="1" Text="{Binding [status_disconnected], Source={x:Static loc:Loc.I}}"
+                               Foreground="{StaticResource Grey}" FontSize="18" FontWeight="Bold" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="0,10,0,0" />
+                    <TextBlock x:Name="SubText" Grid.Row="2" FontFamily="{DynamicResource BodyFont}" Text="{Binding [no_server_selected], Source={x:Static loc:Loc.I}}"
+                               Foreground="{StaticResource Grey2}" FontSize="11.5" TextAlignment="Center"
                                TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
-                    <TextBlock x:Name="ErrText" FontFamily="{DynamicResource BodyFont}" Foreground="{StaticResource Err}" FontSize="12" TextAlignment="Center"
-                               TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
-                </StackPanel>
+                    <TextBlock x:Name="ErrText" Grid.Row="3" FontFamily="{DynamicResource BodyFont}" Foreground="{StaticResource Err}" FontSize="11.5"
+                               TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+
+                    <StackPanel x:Name="MetricsRail" Grid.Row="5" Visibility="Collapsed">
+                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,13">
+                            <StackPanel>
+                                <TextBlock x:Name="PingMetricText" Text="&#x2014;" Foreground="{StaticResource Grey}" FontSize="15" FontWeight="Bold"
+                                           TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding [ping], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
+                                           Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,13" Margin="0,9,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="DurationText" Text="&#x2014;" Foreground="White" FontSize="15" FontWeight="Bold"
+                                           TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding [duration], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
+                                           Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,13" Margin="0,9,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="DownText" Text="&#x2014;" Foreground="White" FontSize="15" FontWeight="Bold"
+                                           TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding [download], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
+                                           Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#000000" BorderBrush="#222222" BorderThickness="1" CornerRadius="13" Padding="0,13" Margin="0,9,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="UpText" Text="&#x2014;" Foreground="White" FontSize="15" FontWeight="Bold"
+                                           TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding [upload], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Tight}}"
+                                           Foreground="{StaticResource Faint}" FontSize="8" FontWeight="Bold" TextAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Column="1" Margin="12,0,16,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
                 <!-- list head: SERVERS + count, filter, add -->
-                <Grid Grid.Row="1" Margin="18,16,18,10">
+                <Grid Grid.Row="0" Margin="0,2,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -545,7 +548,7 @@
                     </Button>
                 </Grid>
 
-                <Grid Grid.Row="2" Margin="16,0,16,0">
+                <Grid Grid.Row="1" Margin="0,0,0,0">
                     <ListBox x:Name="Lb" Style="{StaticResource NodeList}" MouseDoubleClick="Lb_DoubleClick"
                              SelectionChanged="Lb_SelectionChanged">
                         <ListBox.ContextMenu>
@@ -559,92 +562,77 @@
                         </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
-                                                BorderThickness="1" CornerRadius="6" Width="38" Height="24"
-                                                Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
-                                            <TextBlock Text="{Binding CountryCode}" FontSize="10.5" FontWeight="Bold" Foreground="#F4F4F4"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{StaticResource Ok}"
-                                                 Margin="0,0,8,0" VerticalAlignment="Center" Visibility="{Binding LiveDotVisibility}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="White" FontSize="16" FontWeight="Bold"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <Button Grid.Column="3" Style="{StaticResource RowBtn}" Click="Favorite_Click"
-                                                PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown"
-                                                ToolTip="{Binding [favorite], Source={x:Static loc:Loc.I}}">
-                                            <Viewbox Width="22" Height="22">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Fill="{Binding FavoriteBrush}"
-                                                          Data="M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <TextBlock Grid.Column="4" FlowDirection="LeftToRight" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
-                                                   FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center" />
-                                    </Grid>
-
-                                    <Grid Margin="0,7,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding ProtocolUpper}" Foreground="{StaticResource Grey2}"
-                                                   FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                                        <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{Binding CertDotBrush}"
-                                                 Margin="6,0,2,0" VerticalAlignment="Center" Visibility="{Binding CertDotVisibility}"
-                                                 ToolTip="{Binding CertLong}" />
-                                        <TextBlock Grid.Column="2" FlowDirection="LeftToRight" FontFamily="{DynamicResource BodyFont}" Text="{Binding HostPort}" Foreground="{StaticResource Grey}"
-                                                   FontSize="11.5" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" FontFamily="{DynamicResource BodyFont}" Text="{Binding Transport}" Foreground="{StaticResource Grey}"
-                                                   FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                                        <Button Style="{StaticResource RowBtn}" Click="RowPing_Click"
-                                                ToolTip="{Binding [ping_server], Source={x:Static loc:Loc.I}}">
-                                            <Viewbox Width="20" Height="20">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Fill="#FFFFFF" Data="M7,2v11h3v9l7,-12h-4l4,-8z" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <Button Style="{StaticResource RowBtn}" Click="RowShare_Click"
-                                                ToolTip="{Binding [share_server], Source={x:Static loc:Loc.I}}">
-                                            <Viewbox Width="20" Height="20">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Fill="#FFFFFF" Data="M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <Button Style="{StaticResource RowBtn}" Click="RowEdit_Click"
-                                                ToolTip="{Binding [edit_server], Source={x:Static loc:Loc.I}}">
-                                            <Viewbox Width="20" Height="20">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Fill="#FFFFFF" Data="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Button>
-                                        <Button Style="{StaticResource RowBtn}" Click="RowDelete_Click"
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="{Binding CountryBrush}" BorderBrush="#2E2E2E"
+                                            BorderThickness="1" CornerRadius="5" Width="24" Height="18"
+                                            Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding ChipVisibility}">
+                                        <TextBlock Text="{Binding CountryCode}" FontSize="9" FontWeight="Bold" Foreground="#F4F4F4"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="White" FontSize="13.5" FontWeight="Bold"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ProtocolUpper}" Foreground="{StaticResource Grey2}"
+                                               FontSize="9.5" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center"
+                                               FlowDirection="LeftToRight" />
+                                    <Ellipse Grid.Column="3" Width="6" Height="6" Fill="{Binding CertDotBrush}"
+                                             Margin="5,0,0,0" VerticalAlignment="Center" Visibility="{Binding CertDotVisibility}"
+                                             ToolTip="{Binding CertLong}" />
+                                    <Button Grid.Column="4" Style="{StaticResource RowBtnTight}" Margin="3,0,0,0" Click="Favorite_Click"
+                                            PreviewMouseLeftButtonDown="Favorite_PreviewMouseLeftButtonDown"
+                                            ToolTip="{Binding [favorite], Source={x:Static loc:Loc.I}}">
+                                        <Viewbox Width="14" Height="14">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Fill="{Binding FavoriteBrush}"
+                                                      Data="M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
+                                    <TextBlock Grid.Column="5" FlowDirection="LeftToRight" Text="{Binding Ping}" Foreground="{Binding PingBrush}"
+                                               FontSize="11.5" FontWeight="Bold" Width="42" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="6" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource RowBtnTight}" Click="RowDelete_Click"
                                                 ToolTip="{Binding [delete_server], Source={x:Static loc:Loc.I}}">
-                                            <Viewbox Width="20" Height="20">
+                                            <Viewbox Width="13" Height="13">
                                                 <Canvas Width="24" Height="24">
                                                     <Path Fill="#FFFFFF" Data="M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z" />
                                                 </Canvas>
                                             </Viewbox>
                                         </Button>
+                                        <Button Style="{StaticResource RowBtnTight}" Click="RowEdit_Click"
+                                                ToolTip="{Binding [edit_server], Source={x:Static loc:Loc.I}}">
+                                            <Viewbox Width="13" Height="13">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="#FFFFFF" Data="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <Button Style="{StaticResource RowBtnTight}" Click="RowPing_Click"
+                                                ToolTip="{Binding [ping_server], Source={x:Static loc:Loc.I}}">
+                                            <Viewbox Width="13" Height="13">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="#FFFFFF" Data="M7,2v11h3v9l7,-12h-4l4,-8z" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <Button Style="{StaticResource RowBtnTight}" Click="RowShare_Click"
+                                                ToolTip="{Binding [share_server], Source={x:Static loc:Loc.I}}">
+                                            <Viewbox Width="13" Height="13">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="#FFFFFF" Data="M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
                                     </StackPanel>
-                                </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -665,6 +653,7 @@
                             </LinearGradientBrush>
                         </Border.Background>
                     </Border>
+                </Grid>
                 </Grid>
             </Grid>
 
