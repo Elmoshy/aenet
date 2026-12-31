@@ -95,8 +95,8 @@ class BootService : Service() {
             return
         }
         if (r.pinned) store.upsert(r.server)
-        Engine.startBackground(r.server, r.config)
         KeepService.start(this)
+        Engine.startBackground(r.server, r.config)
     }
 
     private companion object { const val CHANNEL = "boot" }

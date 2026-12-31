@@ -135,17 +135,15 @@ object Guard {
             connectedAt = System.currentTimeMillis()
             backoffMs = 0
             cancelPendingRecover()
-            KeepService.start(app)
             scheduleCheck(4000, "after connect")
         }
         if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             health = 0; failures = 0
             startInFlight = false
-            // Keep the notification available after a manual disconnect so its Restart and Stop actions remain usable.
-            if (!userStopped && !Prefs.autoReconnect) KeepService.stop(app)
             // Recover only an unexpected drop from an established connection. A user stop
             // sets userStopped before calling Engine.stop and therefore is never restarted.
             if (prev == V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped && !recovering) {
+                KeepService.showDisconnected(app)
                 // give another VPN app a moment to show up before deciding this was a drop
                 scheduleRecover("unexpected disconnect", 1500)
             }
@@ -289,7 +287,6 @@ object Guard {
             AppLog.add("another VPN app took over: staying off until you press power")
             userStopped = true       // the power button clears this
             Prefs.reconnectAfterCrash = false
-            KeepService.stop(app)
             onChange?.invoke()
             return
         }

@@ -401,14 +401,14 @@ class MainActivity : AppCompatActivity() {
             connectAttempt++
             connecting = false
             Guard.manualStop()          // also drops any recovery the guard had queued
-            Engine.stop(this)
-            KeepService.stop(this)
+            try { Engine.stop(this) } catch (e: Exception) { AppLog.add("manual stop failed: " + (e.message ?: e.toString())) }
+            if (KeepService.isRunning()) KeepService.showDisconnected(this)
             render()
             return
         }
         if (Guard.state != V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             Guard.manualStop()
-            Engine.stop(this); KeepService.stop(this); connecting = false; render(); return
+            Engine.stop(this); KeepService.showDisconnected(this); connecting = false; render(); return
         }
         val s = selected() ?: run { toast(getString(R.string.toast_add_server_first)); return }
         showError(null)
@@ -431,13 +431,13 @@ class MainActivity : AppCompatActivity() {
                     // tell the guard a start is in flight so it cannot decide the tunnel is dead
                     // and tear it down while it is still coming up
                     Guard.manualStart()
-                    Engine.start(this, r.server, r.config)
-                    // the monitor service keeps the process (and Guard) alive; starting it here, from the
-                    // screen the user just used, is the one place Android always allows it
                     KeepService.start(this)
+                    Engine.start(this, r.server, r.config)
+                    // The VPN service updates the shared notification with live traffic and all three actions.
                 } catch (e: Exception) {
                     connecting = false
                     Guard.startFailed()
+                    KeepService.showDisconnected(this)
                     showError(e.message ?: e.toString())
                 }
                 render()
