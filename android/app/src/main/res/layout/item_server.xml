@@ -68,6 +68,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/serverDetails"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="7dp"
@@ -81,6 +82,16 @@
             android:textColor="@color/grey2"
             android:textSize="11sp"
             android:textStyle="bold" />
+
+        <View
+            android:id="@+id/certDot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/bg_live_dot"
+            android:importantForAccessibility="yes"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvHost"
@@ -103,33 +114,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/certChip"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_chip_neutral"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="11dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="4dp">
 
-        <ImageView
-            android:id="@+id/imgCert"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
-            android:src="@drawable/ic_shield" />
-
-        <TextView
-            android:id="@+id/tvCert"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
 
     <!-- Keep actions visible after the server details with no expandable blank area. -->
     <LinearLayout
