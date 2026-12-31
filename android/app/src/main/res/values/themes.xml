@@ -6,6 +6,8 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="colorPrimary">@color/white</item>
         <item name="colorOnPrimary">@color/bg</item>
+        <item name="colorControlHighlight">@color/touch_ripple</item>
+        <item name="android:colorControlHighlight">@color/touch_ripple</item>
         <item name="colorSurface">@color/card</item>
         <item name="colorOnSurface">@color/white</item>
         <item name="android:textColor">@color/white</item>
