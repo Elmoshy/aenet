@@ -976,6 +976,7 @@ class MainActivity : AppCompatActivity() {
         val autoCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card)
+            foreground = getDrawable(R.drawable.ripple_card_foreground)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             isClickable = true; isFocusable = true
             setOnClickListener { SubUpdater.showIntervalPicker(this@MainActivity) { refreshSubsPage() } }
@@ -1025,6 +1026,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 13f; typeface = AppFonts.display(this@MainActivity)
                 setTextColor(getColor(if (busy) R.color.grey else R.color.white))
                 setBackgroundResource(R.drawable.bg_btn_ghost)
+                foreground = getDrawable(R.drawable.ripple_touch)
                 gravity = Gravity.CENTER
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 isClickable = !busy; isFocusable = !busy
@@ -1032,7 +1034,8 @@ class MainActivity : AppCompatActivity() {
             })
             top.addView(ImageButton(this).apply {
                 setImageResource(R.drawable.ic_delete); setColorFilter(getColor(R.color.grey2))
-                setBackgroundResource(0); contentDescription = getString(R.string.delete_server)
+                setBackgroundResource(0); foreground = getDrawable(R.drawable.ripple_touch)
+                contentDescription = getString(R.string.delete_server)
                 scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(9), dp(9), dp(9), dp(9))
                 setOnClickListener { confirmDeleteSub(sb) }
             }, LinearLayout.LayoutParams(dp(38), dp(38)))
@@ -1102,7 +1105,11 @@ class MainActivity : AppCompatActivity() {
         line.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (trailing != null) line.addView(trailing, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(14) })
-        if (onClick != null) { line.isClickable = true; line.isFocusable = true; line.setOnClickListener { onClick() } }
+        if (onClick != null) {
+            line.isClickable = true; line.isFocusable = true
+            line.foreground = getDrawable(R.drawable.ripple_touch)
+            line.setOnClickListener { onClick() }
+        }
         card.addView(line, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1202,6 +1209,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(64)
                 setBackgroundResource(R.drawable.bg_add_option)
+                foreground = getDrawable(R.drawable.ripple_touch)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true; isFocusable = true
                 // one spoken label per row: title plus its description

@@ -40,7 +40,9 @@ class SettingsActivity : AppCompatActivity() {
         // header: back + title (same height as the main screen header)
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_back); setBackgroundColor(0); contentDescription = getString(R.string.back)
+            setImageResource(R.drawable.ic_back); setBackgroundColor(0)
+            foreground = getDrawable(R.drawable.ripple_touch)
+            contentDescription = getString(R.string.back)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setPadding(px(10), px(10), px(10), px(10))
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(px(44), px(44)))
@@ -139,7 +141,11 @@ class SettingsActivity : AppCompatActivity() {
         texts.addView(subTv)
         line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (trailing != null) line.addView(trailing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(12) })
-        if (onClick != null) { line.isClickable = true; line.setOnClickListener { onClick() } }
+        if (onClick != null) {
+            line.isClickable = true
+            line.foreground = getDrawable(R.drawable.ripple_touch)
+            line.setOnClickListener { onClick() }
+        }
         card.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return subTv
     }

@@ -67,6 +67,7 @@ class EditActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text = getString(R.string.read_certificate_from_server)
             setBackgroundResource(R.drawable.bg_btn_ghost); setTextColor(getColor(R.color.white))
+            foreground = getDrawable(R.drawable.ripple_touch)
             isAllCaps = false
             setOnClickListener { fetchCert() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
@@ -96,6 +97,7 @@ class EditActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text = getString(R.string.save)
             setBackgroundResource(R.drawable.bg_btn_white); setTextColor(getColor(R.color.bg))
+            foreground = getDrawable(R.drawable.ripple_touch)
             typeface = AppFonts.display(this@EditActivity); isAllCaps = false
             setOnClickListener { save() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(24) })
