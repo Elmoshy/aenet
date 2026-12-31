@@ -15,6 +15,7 @@ public sealed class Loc : INotifyPropertyChanged
 
     static readonly Dictionary<string, string> En = new Dictionary<string, string>
     {
+        ["home"] = "Home",
         ["app_name"] = "ÆNET",
         ["platform_name"] = "WINDOWS",
         ["ping_all_servers"] = "Ping all servers",
@@ -229,6 +230,7 @@ public sealed class Loc : INotifyPropertyChanged
 
     static readonly Dictionary<string, string> Ar = new Dictionary<string, string>
     {
+        ["home"] = "الرئيسية",
         ["app_name"] = "ÆNET",
         ["platform_name"] = "ويندوز",
         ["ping_all_servers"] = "اختبار كل السيرفرات",
