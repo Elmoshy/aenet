@@ -150,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
 
+        findViewById<View>(R.id.brandHome).setOnClickListener { showTab(0) }
         findViewById<View>(R.id.btnPower).setOnClickListener { onPower() }
         findViewById<View>(R.id.btnAdd).setOnClickListener { showAddMenu() }
         findViewById<View>(R.id.btnPing).setOnClickListener { pingAll() }
@@ -161,6 +162,7 @@ class MainActivity : AppCompatActivity() {
         drawerNavigation.setNavigationItemSelectedListener { item ->
             drawerLayout.closeDrawer(Gravity.RIGHT)
             when (item.itemId) {
+                R.id.nav_home -> showTab(0)
                 R.id.nav_subscriptions -> showTab(1)
                 R.id.nav_diagnose -> showTab(2)
                 R.id.nav_settings -> showTab(3)
@@ -350,6 +352,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- navigation
     private fun showTab(t: Int) {
         tab = t
+        drawerNavigation.menu.findItem(R.id.nav_home).isChecked = t == 0
         drawerNavigation.menu.findItem(R.id.nav_subscriptions).isChecked = t == 1
         drawerNavigation.menu.findItem(R.id.nav_diagnose).isChecked = t == 2
         drawerNavigation.menu.findItem(R.id.nav_settings).isChecked = t == 3
