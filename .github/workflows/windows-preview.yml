@@ -35,8 +35,8 @@ jobs:
         run: |
           $shots = Join-Path $env:GITHUB_WORKSPACE "shots"
           $exe = (Resolve-Path "out\AENET.exe").Path
-          & $exe --shot $shots
-          Write-Host "exit code: $LASTEXITCODE"
+          $p = Start-Process -FilePath $exe -ArgumentList @("--shot", $shots) -Wait -PassThru
+          Write-Host "exit code: $($p.ExitCode)"
           $temp = Join-Path $env:TEMP "aenet-shot-error.txt"
           if (Test-Path $temp) { Write-Host "::error::the renderer failed"; Get-Content $temp }
           $err = Join-Path $shots "error.txt"
