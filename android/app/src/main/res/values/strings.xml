@@ -265,6 +265,9 @@
     <string name="reconnecting">Reconnecting…</string>
     <string name="notification_monitor_channel">Connection monitor</string>
     <string name="notification_monitor_title">ÆNET connection controls</string>
+    <string name="notification_monitor_active">Keeping the connection available</string>
+    <string name="notification_disconnected_title">ÆNET disconnected</string>
+    <string name="notification_disconnected_text">Last traffic: ↓%1$s | ↑%2$s</string>
     <string name="notification_boot_channel">Start after reboot</string>
     <string name="notification_boot_title">ÆNET is reconnecting after the reboot</string>
     <string name="download_no_release_notes">No release notes available</string>
