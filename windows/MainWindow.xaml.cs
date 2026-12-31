@@ -261,8 +261,18 @@ public partial class MainWindow : Window
             ? $"{(int)(DateTime.Now - since).TotalMinutes:00}:{(DateTime.Now - since).Seconds:00}"
             : "\u2014";
         DurationText.Text = text;
-        DownText.Text = "\u2014";
-        UpText.Text = "\u2014";
+        if (connectedSince is DateTime)
+        {
+            Traffic.Sample(out var down, out var up);
+            DownText.Text = down;
+            UpText.Text = up;
+        }
+        else
+        {
+            Traffic.Reset();
+            DownText.Text = "0 B/s";
+            UpText.Text = "0 B/s";
+        }
         var sel = Lb?.SelectedItem as Row;
         PingMetricText.Text = sel?.Ping ?? "- ms";
         PingMetricText.Foreground = sel?.PingBrush ?? B("#8A8A8A");
