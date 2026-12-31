@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.res.ResourcesCompat
 import com.bat.v2.core.FlagSpecs
 import kotlin.math.cos
 import kotlin.math.min
@@ -16,7 +17,7 @@ import kotlin.math.sin
 /**
  * The country badge on a server card: a small flag drawn programmatically
  * (see FlagSpecs) with the two-letter code over it, sized and rounded like
- * the Windows badge (38x24dp, 7dp corners).
+ * the Windows badge (26x18dp, 4dp corners).
  *
  * This deliberately does not use flag emoji — on devices whose font lacks
  * them the emoji degrades to the bare letters "DE", which is the bug this
@@ -37,9 +38,9 @@ class FlagBadgeView @JvmOverloads constructor(
         strokeJoin = Paint.Join.MITER
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = ResourcesCompat.getFont(context, R.font.app_value) ?: Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
-        textSize = 10.5f * density
+        textSize = 8.5f * density
         letterSpacing = 0.02f
     }
     private val clipPath = Path()
@@ -64,8 +65,8 @@ class FlagBadgeView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desiredW = (38f * density).toInt()
-        val desiredH = (24f * density).toInt()
+        val desiredW = (26f * density).toInt()
+        val desiredH = (18f * density).toInt()
         setMeasuredDimension(
             resolveSize(desiredW, widthMeasureSpec),
             resolveSize(desiredH, heightMeasureSpec)
@@ -78,7 +79,7 @@ class FlagBadgeView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val radius = 7f * density
+        val radius = 4f * density
 
         clipPath.reset()
         clipPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)

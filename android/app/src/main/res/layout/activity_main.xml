@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/drawerRoot"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/mainContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg"
+        android:orientation="vertical">
 
     <!-- header -->
     <LinearLayout
@@ -11,14 +18,19 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:layoutDirection="ltr"
         android:paddingStart="20dp"
         android:paddingTop="8dp"
         android:paddingEnd="8dp">
 
         <LinearLayout
+            android:id="@+id/brandHome"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/ripple_touch"
             android:orientation="vertical">
 
             <TextView
@@ -26,6 +38,7 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.12"
                 android:text="@string/app_name"
+                android:fontFamily="@font/app_display"
                 android:textColor="@color/white"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -46,15 +59,23 @@
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="ping all servers"
+            android:contentDescription="@string/ping_all_servers"
             android:src="@drawable/ic_refresh" />
+
+        <ImageButton
+            android:id="@+id/btnConnectFastest"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/connect_fastest"
+            android:src="@drawable/ic_devil" />
 
         <ImageButton
             android:id="@+id/btnMore"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="more"
+            android:contentDescription="@string/open_navigation_drawer"
             android:src="@drawable/ic_more" />
     </LinearLayout>
 
@@ -76,53 +97,201 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
 
-                <!-- connection panel -->
+                <!-- Connection controls stay on the screen surface, with no panel behind the power circle. -->
                 <LinearLayout
+                    android:id="@+id/connectionPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_panel"
+                    android:layout_marginTop="2dp"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:paddingStart="18dp"
-                    android:paddingTop="16dp"
-                    android:paddingEnd="18dp"
-                    android:paddingBottom="14dp">
+                    android:paddingBottom="4dp">
 
-                    <FrameLayout
-                        android:id="@+id/btnPower"
-                        android:layout_width="128dp"
-                        android:layout_height="128dp"
-                        android:layout_gravity="center_horizontal"
-                        android:background="@drawable/bg_power"
-                        android:clickable="true"
-                        android:contentDescription="Connect"
-                        android:focusable="true">
+                    <LinearLayout
+                        android:id="@+id/metricsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:layoutDirection="ltr"
+                        android:orientation="horizontal">
 
-                        <ImageView
-                            android:id="@+id/imgPowerRing"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:src="@drawable/ic_power_ring"
-                            android:visibility="gone" />
+                        <LinearLayout
+                            android:id="@+id/metricsLeft"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
-                        <ImageView
-                            android:id="@+id/imgPower"
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_power" />
-                    </FrameLayout>
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvDown"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/app_value"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:text="—"
+                                    android:textColor="@color/white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:fontFamily="@font/app_display"
+                                    android:gravity="center"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/download"
+                                    android:textColor="@color/faint"
+                                    android:textSize="8sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvUp"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/app_value"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:text="—"
+                                    android:textColor="@color/white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:fontFamily="@font/app_display"
+                                    android:gravity="center"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/upload"
+                                    android:textColor="@color/faint"
+                                    android:textSize="8sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <FrameLayout
+                            android:id="@+id/btnPower"
+                            android:layout_width="112dp"
+                            android:layout_height="112dp"
+                            android:layout_gravity="center_vertical"
+                            android:background="@drawable/bg_power"
+                            android:foreground="@drawable/ripple_touch"
+                            android:clickable="true"
+                            android:contentDescription="@string/connect"
+                            android:focusable="true">
+                            <ImageView
+                                android:id="@+id/imgPowerRing"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:src="@drawable/ic_power_ring"
+                                android:visibility="gone" />
+                            <ImageView
+                                android:id="@+id/imgPower"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_power" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:id="@+id/metricsRight"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="6dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvPingMetric"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/app_value"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:text="—"
+                                    android:textColor="@color/white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:fontFamily="@font/app_display"
+                                    android:gravity="center"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/ping"
+                                    android:textColor="@color/faint"
+                                    android:textSize="8sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvDuration"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/app_value"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:text="—"
+                                    android:textColor="@color/white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:fontFamily="@font/app_display"
+                                    android:gravity="center"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/duration"
+                                    android:textColor="@color/faint"
+                                    android:textSize="8sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="@font/app_display"
                         android:gravity="center"
-                        android:text="Disconnected"
+                        android:text="@string/status_disconnected"
                         android:textColor="@color/grey"
-                        android:textSize="23sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -132,206 +301,16 @@
                         android:layout_marginTop="3dp"
                         android:ellipsize="end"
                         android:gravity="center"
-                        android:maxLines="2"
-                        android:text="No server selected"
-                        android:textColor="@color/grey"
-                        android:textSize="13.5sp" />
+                        android:maxLines="1"
+                        android:text="@string/no_server_selected"
+                        android:textColor="@color/grey2"
+                        android:textSize="12sp" />
 
-                    <LinearLayout
-                        android:id="@+id/metricsRow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:orientation="horizontal"
-                        android:visibility="gone">
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="0dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_metric"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
-
-                        <TextView
-                            android:id="@+id/tvDown"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:text="—"
-                            android:textColor="@color/white"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:gravity="center"
-                            android:letterSpacing="0.14"
-                            android:text="DOWNLOAD"
-                            android:textColor="@color/faint"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_metric"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
-
-                        <TextView
-                            android:id="@+id/tvUp"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:text="—"
-                            android:textColor="@color/white"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:gravity="center"
-                            android:letterSpacing="0.14"
-                            android:text="UPLOAD"
-                            android:textColor="@color/faint"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_metric"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
-
-                        <TextView
-                            android:id="@+id/tvDuration"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:text="—"
-                            android:textColor="@color/white"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:gravity="center"
-                            android:letterSpacing="0.14"
-                            android:text="DURATION"
-                            android:textColor="@color/faint"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="0dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_metric"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
-
-                        <TextView
-                            android:id="@+id/tvPingMetric"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:fontFamily="monospace"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:text="—"
-                            android:textColor="@color/white"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:gravity="center"
-                            android:letterSpacing="0.14"
-                            android:text="PING"
-                            android:textColor="@color/faint"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                    </LinearLayout>
-
-                <!-- compact certificate state, tucked under the PING metric
-                     (end-aligned; centred while disconnected, when there is
-                     no ping row). The full wording is the contentDescription
-                     set in code, e.g. "U·A, Unverified Allowed: ..." -->
-                <LinearLayout
-                    android:id="@+id/certChip"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="end"
-                    android:layout_marginTop="7dp"
-                    android:background="@drawable/bg_chip_neutral"
-                    android:gravity="center_vertical"
-                    android:importantForAccessibility="yes"
-                    android:orientation="horizontal"
-                    android:paddingStart="8dp"
-                    android:paddingTop="3dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="3dp">
-
-                    <ImageView
-                        android:id="@+id/imgCert"
-                        android:layout_width="12dp"
-                        android:layout_height="12dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_shield" />
-
-                    <TextView
-                        android:id="@+id/tvCert"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:gravity="center"
-                        android:importantForAccessibility="no"
-                        android:letterSpacing="0.04"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
                     <TextView
                         android:id="@+id/tvError"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:gravity="center"
                         android:maxLines="6"
                         android:textColor="@color/err"
@@ -355,7 +334,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:letterSpacing="0.16"
-                        android:text="SERVERS"
+                        android:text="@string/servers"
+                        android:fontFamily="@font/app_display"
                         android:textColor="@color/faint"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -366,7 +346,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:fontFamily="monospace"
+                        android:fontFamily="@font/app_value"
                         android:text="0"
                         android:textColor="@color/grey"
                         android:textSize="12sp" />
@@ -383,13 +363,15 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_filter_on"
+                            android:foreground="@drawable/ripple_touch"
                             android:clickable="true"
                             android:focusable="true"
                             android:paddingStart="13dp"
                             android:paddingTop="6dp"
                             android:paddingEnd="13dp"
                             android:paddingBottom="6dp"
-                            android:text="All"
+                            android:text="@string/filter_all"
+                            android:fontFamily="@font/app_display"
                             android:textColor="@color/bg"
                             android:textSize="12.5sp"
                             android:textStyle="bold" />
@@ -398,13 +380,15 @@
                             android:id="@+id/filterFav"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:foreground="@drawable/ripple_touch"
                             android:clickable="true"
                             android:focusable="true"
                             android:paddingStart="13dp"
                             android:paddingTop="6dp"
                             android:paddingEnd="13dp"
                             android:paddingBottom="6dp"
-                            android:text="Favorites"
+                            android:text="@string/filter_favorites"
+                            android:fontFamily="@font/app_display"
                             android:textColor="@color/grey"
                             android:textSize="12.5sp"
                             android:textStyle="bold" />
@@ -415,12 +399,12 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_add"
-                        android:contentDescription="Add server"
-                        android:padding="11dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/add_server"
+                        android:padding="10dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_add"
-                        android:tint="@color/bg" />
+                        android:tint="@color/white" />
                 </LinearLayout>
 
                 <TextView
@@ -467,7 +451,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Subscriptions"
+                    android:text="@string/subscriptions"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/white"
                     android:textSize="21sp"
                     android:textStyle="bold" />
@@ -476,7 +461,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Server lists that refresh themselves. Updating never interrupts a live connection."
+                    android:text="@string/subscriptions_desc"
                     android:textColor="@color/grey"
                     android:textSize="13sp" />
 
@@ -493,10 +478,12 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="6dp"
                     android:background="@drawable/bg_btn_white"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:text="+ Add subscription"
+                    android:text="@string/add_subscription"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/bg"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
@@ -507,10 +494,12 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_btn_ghost"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:text="Update all"
+                    android:text="@string/update_all"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/white"
                     android:textSize="14.5sp"
                     android:textStyle="bold"
@@ -538,7 +527,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Diagnostics"
+                    android:text="@string/diagnostics"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/white"
                     android:textSize="21sp"
                     android:textStyle="bold" />
@@ -630,10 +620,12 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="18dp"
                     android:background="@drawable/bg_btn_white"
+                    android:foreground="@drawable/ripple_touch"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:text="Run diagnostics"
+                    android:text="@string/run_diagnostics"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/bg"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
@@ -660,7 +652,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Settings"
+                    android:text="@string/settings"
+                    android:fontFamily="@font/app_display"
                     android:textColor="@color/white"
                     android:textSize="21sp"
                     android:textStyle="bold" />
@@ -669,7 +662,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="How ÆNET keeps the tunnel alive and treats certificates."
+                    android:text="@string/settings_intro"
                     android:textColor="@color/grey"
                     android:textSize="13sp" />
 
@@ -682,135 +675,18 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- bottom navigation -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_bottomnav"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="14dp">
-        <LinearLayout
-            android:id="@+id/navServers"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingTop="6dp"
-            android:paddingBottom="4dp">
-
-            <ImageView
-                android:id="@+id/navServersIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_servers"
-                android:tint="@color/grey" />
-
-            <TextView
-                android:id="@+id/navServersText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Servers"
-                android:textColor="@color/grey"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/navSubs"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingTop="6dp"
-            android:paddingBottom="4dp">
-
-            <ImageView
-                android:id="@+id/navSubsIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_subs"
-                android:tint="@color/grey" />
-
-            <TextView
-                android:id="@+id/navSubsText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Subscriptions"
-                android:textColor="@color/grey"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/navDiag"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingTop="6dp"
-            android:paddingBottom="4dp">
-
-            <ImageView
-                android:id="@+id/navDiagIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_diagnose"
-                android:tint="@color/grey" />
-
-            <TextView
-                android:id="@+id/navDiagText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Diagnose"
-                android:textColor="@color/grey"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/navSettings"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingTop="6dp"
-            android:paddingBottom="4dp">
-
-            <ImageView
-                android:id="@+id/navSettingsIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_settings"
-                android:tint="@color/grey" />
-
-            <TextView
-                android:id="@+id/navSettingsText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Settings"
-                android:textColor="@color/grey"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+
+    <com.google.android.material.navigation.NavigationView
+        android:id="@+id/navigationView"
+        android:layout_width="304dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="right"
+        android:background="@color/drawer_bg"
+        android:fitsSystemWindows="true"
+        app:itemIconTint="@color/white"
+        app:itemTextColor="@color/white"
+        app:itemRippleColor="@color/touch_ripple"
+        app:menu="@menu/main_drawer" />
+
+</androidx.drawerlayout.widget.DrawerLayout>

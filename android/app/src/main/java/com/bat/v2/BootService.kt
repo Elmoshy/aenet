@@ -38,10 +38,10 @@ class BootService : Service() {
 
     private fun foreground() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Start after reboot", NotificationManager.IMPORTANCE_MIN))
+            .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notification_boot_channel), NotificationManager.IMPORTANCE_MIN))
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("ÆNET is reconnecting after the reboot")
+            .setContentTitle(getString(R.string.notification_boot_title))
             .setOngoing(true).build()
         startForeground(78, n)
     }
@@ -95,8 +95,8 @@ class BootService : Service() {
             return
         }
         if (r.pinned) store.upsert(r.server)
-        Engine.startBackground(r.server, r.config)
         KeepService.start(this)
+        Engine.startBackground(r.server, r.config)
     }
 
     private companion object { const val CHANNEL = "boot" }

@@ -2,190 +2,135 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/card"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
+    android:layout_height="44dp"
+    android:layout_marginBottom="7dp"
+    android:foreground="@drawable/ripple_card_foreground"
     android:background="@drawable/bg_card"
-    android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="15dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="13dp">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:layoutDirection="ltr"
+    android:paddingStart="8dp"
+    android:paddingEnd="4dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <com.bat.v2.FlagBadgeView
+        android:id="@+id/flagBadge"
+        android:layout_width="26dp"
+        android:layout_height="18dp"
+        android:layout_marginEnd="5dp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/liveDot"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
+        android:layout_marginEnd="5dp"
+        android:background="@drawable/bg_live_dot"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvName"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="@font/app_display"
+        android:maxLines="1"
+        android:textColor="@color/white"
+        android:textSize="13.5sp"
+        android:textStyle="bold" />
 
-        <!-- country flag drawn in code (FlagBadgeView) with the code over it;
-             flag emoji are not used: some fonts render them as bare letters -->
-        <com.bat.v2.FlagBadgeView
-            android:id="@+id/flagBadge"
-            android:layout_width="38dp"
-            android:layout_height="24dp"
-            android:layout_marginEnd="10dp"
-            android:visibility="gone" />
-
-        <View
-            android:id="@+id/liveDot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_live_dot"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tvName"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/white"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
-        <ImageButton
-            android:id="@+id/btnFavorite"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Favorite"
-            android:padding="8dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_star"
-            android:tint="@color/faint" />
-
-        <TextView
-            android:id="@+id/tvPing"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="@color/grey"
-            android:textSize="13.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/tvProto"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/grey2"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvHost"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="monospace"
-            android:maxLines="1"
-            android:textColor="@color/grey"
-            android:textSize="11.5sp" />
-
-        <TextView
-            android:id="@+id/tvNet"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:textColor="@color/grey"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/certChip"
+    <TextView
+        android:id="@+id/tvProto"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_chip_neutral"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="11dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="4dp">
+        android:layout_marginStart="4dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/app_display"
+        android:maxLines="1"
+        android:textColor="@color/grey2"
+        android:textSize="9.5sp"
+        android:textStyle="bold" />
 
-        <ImageView
-            android:id="@+id/imgCert"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
-            android:src="@drawable/ic_shield" />
-
-        <TextView
-            android:id="@+id/tvCert"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- actions only on the selected card, like the approved design -->
     <View
-        android:id="@+id/actionsDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="8dp"
-        android:background="#1E1E1E"
+        android:id="@+id/certDot"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="3dp"
+        android:background="@drawable/bg_live_dot"
+        android:importantForAccessibility="yes"
         android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/btnFavorite"
+        android:layout_width="28dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/favorite"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_star"
+        android:tint="@color/faint" />
+
+    <TextView
+        android:id="@+id/tvPing"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:fontFamily="@font/app_value"
+        android:gravity="end|center_vertical"
+        android:maxLines="1"
+        android:textColor="@color/grey"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/rowActions"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="end"
-        android:orientation="horizontal"
-        android:visibility="gone">
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_marginStart="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <ImageButton
             android:id="@+id/btnRowPing"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="28dp"
+            android:layout_height="36dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="ping"
-            android:padding="9dp"
+            android:contentDescription="@string/ping_server"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_ping" />
 
         <ImageButton
             android:id="@+id/btnShare"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="28dp"
+            android:layout_height="36dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="share"
-            android:padding="9dp"
+            android:contentDescription="@string/share_server"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_share" />
 
         <ImageButton
             android:id="@+id/btnEdit"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="28dp"
+            android:layout_height="36dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="edit"
-            android:padding="9dp"
+            android:contentDescription="@string/edit_server"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_edit" />
 
         <ImageButton
             android:id="@+id/btnDel"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="28dp"
+            android:layout_height="36dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="delete"
-            android:padding="9dp"
+            android:contentDescription="@string/delete_server"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_delete" />
     </LinearLayout>
+
 </LinearLayout>

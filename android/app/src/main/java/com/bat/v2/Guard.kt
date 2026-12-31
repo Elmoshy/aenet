@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import com.bat.v2.core.Server
 import dev.dev7.lib.v2ray.utils.V2rayConfigs
@@ -52,6 +53,7 @@ object Guard {
     private val recoveries = ArrayList<Long>()
     /** a recovery that had to wait because the phone had no network */
     private var waitingForNet = false
+    private var waitingForNetUserRequested = false
 
     // ---- single-flight control. A tunnel start or stop is one operation at a time, there is at most
     // one pending health check and at most one pending recovery, and a recovery never begins while a
@@ -87,8 +89,10 @@ object Guard {
                         val changed = seenNet != null && seenNet != network
                         seenNet = network
                         if (waitingForNet) {
+                            val userRequested = waitingForNetUserRequested
                             waitingForNet = false
-                            scheduleRecover("network is back", 2500)
+                            waitingForNetUserRequested = false
+                            scheduleRecover("network is back", 2500, userRequested)
                         } else if (changed) onNetworkChanged()
                     }
                 }
@@ -96,6 +100,17 @@ object Guard {
         } catch (e: Exception) { AppLog.add("network callback not available: " + e.message) }
 
         main.postDelayed(tick, 25_000)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val lastConnected = Prefs.lastConnectedElapsed
+        if (Prefs.reconnectAfterCrash && lastConnected > 0L) {
+            if (nowElapsed >= lastConnected) {
+                AppLog.add("process restarted after a connection; checking whether to reconnect")
+                main.postDelayed({ scheduleRecover("process restart", 0, userRequested = true) }, 3_000)
+            } else {
+                // elapsedRealtime resets at reboot; the separate Start after reboot setting owns that path.
+                Prefs.reconnectAfterCrash = false
+            }
+        }
     }
 
     // ------------------------------------------------------------------ state from the engine service
@@ -113,21 +128,22 @@ object Guard {
         down = ex.getString(V2rayConstants.SERVICE_DOWNLOAD_SPEED_BROADCAST_EXTRA) ?: ""
         duration = ex.getString(V2rayConstants.SERVICE_DURATION_BROADCAST_EXTRA) ?: ""
         if (state == V2rayConstants.CONNECTION_STATES.CONNECTED && prev != V2rayConstants.CONNECTION_STATES.CONNECTED) {
-            failures = 0; health = 0; waitingForNet = false
+            failures = 0; health = 0; waitingForNet = false; waitingForNetUserRequested = false
+            Prefs.reconnectAfterCrash = !userStopped
+            if (!userStopped) Prefs.lastConnectedElapsed = SystemClock.elapsedRealtime()
             startInFlight = false
             connectedAt = System.currentTimeMillis()
             backoffMs = 0
             cancelPendingRecover()
-            KeepService.start(app)
             scheduleCheck(4000, "after connect")
         }
         if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED) {
             health = 0; failures = 0
             startInFlight = false
-            if (userStopped || !Prefs.autoReconnect) KeepService.stop(app)
             // Recover only an unexpected drop from an established connection. A user stop
             // sets userStopped before calling Engine.stop and therefore is never restarted.
             if (prev == V2rayConstants.CONNECTION_STATES.CONNECTED && !userStopped && !recovering) {
+                KeepService.showDisconnected(app)
                 // give another VPN app a moment to show up before deciding this was a drop
                 scheduleRecover("unexpected disconnect", 1500)
             }
@@ -168,9 +184,9 @@ object Guard {
     }
 
     /** one pending recovery at a time: a drop that is already being handled is not handled twice */
-    private fun scheduleRecover(reason: String, delayMs: Long) {
+    private fun scheduleRecover(reason: String, delayMs: Long, userRequested: Boolean = false) {
         pendingRecover?.let { main.removeCallbacks(it) }
-        val r = Runnable { pendingRecover = null; recoverUnlessYielded(reason) }
+        val r = Runnable { pendingRecover = null; recoverUnlessYielded(reason, userRequested) }
         pendingRecover = r
         main.postDelayed(r, delayMs)
     }
@@ -188,6 +204,8 @@ object Guard {
         health = 0
         cancelPendingRecover()
         cancelPendingCheck()
+        waitingForNet = false
+        waitingForNetUserRequested = false
         main.postDelayed({ if (startInFlight && state != V2rayConstants.CONNECTION_STATES.CONNECTED) startInFlight = false }, START_WATCHDOG_MS)
     }
 
@@ -199,12 +217,25 @@ object Guard {
     /** the user asked to stop: nothing may restart it */
     fun manualStop() {
         userStopped = true
+        Prefs.reconnectAfterCrash = false
         startInFlight = false
         cancelPendingRecover()
         cancelPendingCheck()
+        waitingForNet = false
+        waitingForNetUserRequested = false
     }
 
-    // ------------------------------------------------------------------ health check (main thread)
+    /** Explicit notification restart bypasses the automatic-reconnect preference and starts the selected server. */
+    fun restartFromNotification() {
+        userStopped = false
+        startInFlight = false
+        waitingForNet = false
+        waitingForNetUserRequested = false
+        cancelPendingRecover()
+        cancelPendingCheck()
+        if (state == V2rayConstants.CONNECTION_STATES.CONNECTED) health = -1
+        recoverUnlessYielded("notification restart", userRequested = true)
+    }
     private fun check(reason: String) {
         if (state != V2rayConstants.CONNECTION_STATES.CONNECTED || recovering || checking || startInFlight) return
         val now = System.currentTimeMillis()
@@ -250,41 +281,43 @@ object Guard {
         } == true }
     } catch (e: Exception) { true }
 
-    private fun recoverUnlessYielded(reason: String) {
+    private fun recoverUnlessYielded(reason: String, userRequested: Boolean = false) {
         if (userStopped || recovering) return
         if (state == V2rayConstants.CONNECTION_STATES.DISCONNECTED && otherVpnActive()) {
             AppLog.add("another VPN app took over: staying off until you press power")
             userStopped = true       // the power button clears this
-            KeepService.stop(app)
+            Prefs.reconnectAfterCrash = false
             onChange?.invoke()
             return
         }
-        recover(reason)
+        recover(reason, userRequested)
     }
 
-    private fun recover(reason: String) {
+    private fun recover(reason: String, userRequested: Boolean = false) {
         if (recovering || userStopped) return
         // a start is still settling: try again once it has had its watchdog window, never alongside it
-        if (startInFlight) { scheduleRecover(reason, START_WATCHDOG_MS); return }
+        if (startInFlight) { scheduleRecover(reason, START_WATCHDOG_MS, userRequested); return }
         // nothing to fix: the tunnel is up and its last probe did not fail
         if (state == V2rayConstants.CONNECTION_STATES.CONNECTED && health >= 0) return
-        if (!Prefs.autoReconnect) { AppLog.add("tunnel looks dead, auto reconnect is off"); return }
-        if (!online()) { waitingForNet = true; AppLog.add("no network, waiting for it to return"); return }
+        if (!userRequested && !Prefs.autoReconnect) { AppLog.add("tunnel looks dead, auto reconnect is off"); return }
+        if (!online()) { waitingForNet = true; waitingForNetUserRequested = userRequested; AppLog.add("no network, waiting for it to return"); return }
         val now = System.currentTimeMillis()
-        // Two recoveries in quick succession are the same drop seen twice: each one tears the tunnel
-        // down and cuts the connection, so the second is folded into the first.
-        val wait = ReconnectPolicy.waitBeforeRecovery(lastRecoverAt, now)
-        if (wait >= 0) { scheduleRecover(reason, wait); return }
-        recoveries.removeAll { now - it > 10 * 60_000 }
-        if (recoveries.size >= 4 && !Prefs.keepAlive) {
-            AppLog.add("too many recoveries in 10 minutes, waiting before the next try")
-            scheduleRecover(reason, ReconnectPolicy.MAX_BACKOFF_MS)
-            return
+        if (!userRequested) {
+            // Two recoveries in quick succession are the same drop seen twice: each one tears the tunnel
+            // down and cuts the connection, so the second is folded into the first.
+            val wait = ReconnectPolicy.waitBeforeRecovery(lastRecoverAt, now)
+            if (wait >= 0) { scheduleRecover(reason, wait); return }
+            recoveries.removeAll { now - it > 10 * 60_000 }
+            if (recoveries.size >= 4 && !Prefs.keepAlive) {
+                AppLog.add("too many recoveries in 10 minutes, waiting before the next try")
+                scheduleRecover(reason, ReconnectPolicy.MAX_BACKOFF_MS)
+                return
+            }
         }
         lastRecoverAt = now
-        backoffMs = ReconnectPolicy.nextBackoff(backoffMs)
+        backoffMs = if (userRequested) 0 else ReconnectPolicy.nextBackoff(backoffMs)
         // "Never give up" promises one try a minute, so keep that ceiling when it is on
-        if (Prefs.keepAlive) backoffMs = minOf(backoffMs, 60_000L)
+        if (!userRequested && Prefs.keepAlive) backoffMs = minOf(backoffMs, 60_000L)
         recoveries.add(now)
         recovering = true
         cancelPendingCheck()
@@ -294,7 +327,7 @@ object Guard {
                 val cur = currentId?.let { store.get(it) } ?: store.selectedId?.let { store.get(it) } ?: store.load().firstOrNull()
                 if (cur == null) return@execute
                 AppLog.add("recovering ($reason): restarting ${cur.name}")
-                toast("Reconnecting...")
+                toast(app.getString(com.bat.v2.R.string.reconnecting))
                 stopAndWait()
                 if (userStopped) return@execute
                 Thread.sleep(1_500)      // let the old VPN service finish closing

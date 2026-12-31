@@ -37,8 +37,9 @@ object UpdateManager {
             throw IllegalStateException("GitHub did not return a stable release")
         }
 
-        val version = json.optString("tag_name").removePrefix("v").trim()
-        if (version.isBlank()) throw IllegalStateException("Release version is missing")
+        val tagName = json.optString("tag_name").trim()
+        val version = tagName.removePrefix("v").trim()
+        if (tagName.isBlank() || version.isBlank()) throw IllegalStateException("Release version is missing")
 
         val assets = json.getJSONArray("assets")
         // a release carries one APK per architecture plus a universal one, and this build updates
@@ -57,8 +58,8 @@ object UpdateManager {
             }
         }
 
-        val tag = installedTag(context)
-        val pickedName = UpdateAssets.assetName(apks.map { it.first }, tag)
+        val installedLabel = installedReleaseLabel(context)
+        val pickedName = UpdateAssets.assetName(apks.map { it.first }, installedLabel, tagName)
         val picked = apks.firstOrNull { it.first == pickedName }
         val apkName = picked?.first
         val apkUrl = picked?.second
@@ -76,7 +77,7 @@ object UpdateManager {
      * The architecture of the APK that is installed right now: the ABIs its own lib/ entries carry.
      * A universal install carries two, an arm64-v8a install one, an armeabi-v7a install one.
      */
-    private fun installedTag(context: Context): String {
+    private fun installedReleaseLabel(context: Context): String {
         val abis = linkedSetOf<String>()
         try {
             java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { zip ->
@@ -92,7 +93,7 @@ object UpdateManager {
         } catch (_: Exception) {
             // an unreadable APK falls back to the ABIs the device reports
         }
-        return UpdateAssets.buildTag(abis, Build.SUPPORTED_ABIS?.toList().orEmpty())
+        return UpdateAssets.releaseLabel(abis, Build.SUPPORTED_ABIS?.toList().orEmpty())
     }
 
     fun compareVersions(left: String, right: String): Int {

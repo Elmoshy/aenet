@@ -1,10 +1,10 @@
 package com.bat.v2
 
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.bat.v2.core.Server
@@ -28,14 +28,9 @@ class ServerAdapter(
         val liveDot: View = v.findViewById(R.id.liveDot)
         val name: TextView = v.findViewById(R.id.tvName)
         val proto: TextView = v.findViewById(R.id.tvProto)
-        val host: TextView = v.findViewById(R.id.tvHost)
-        val net: TextView = v.findViewById(R.id.tvNet)
-        val certChip: View = v.findViewById(R.id.certChip)
-        val certIcon: ImageView = v.findViewById(R.id.imgCert)
-        val certText: TextView = v.findViewById(R.id.tvCert)
+        val certDot: View = v.findViewById(R.id.certDot)
         val ping: TextView = v.findViewById(R.id.tvPing)
         val favorite: ImageButton = v.findViewById(R.id.btnFavorite)
-        val divider: View = v.findViewById(R.id.actionsDivider)
         val actions: View = v.findViewById(R.id.rowActions)
         val pingBtn: ImageButton = v.findViewById(R.id.btnRowPing)
         val share: ImageButton = v.findViewById(R.id.btnShare)
@@ -58,22 +53,29 @@ class ServerAdapter(
         h.badge.setCountryCode(code)
         h.liveDot.visibility = if (s.id == connectedId()) View.VISIBLE else View.GONE
         h.name.text = ServerBadge.displayName(s.name)
+        h.name.typeface = AppFonts.display(ctx)
         h.proto.text = s.protocol.uppercase()
-        h.host.text = "${s.address}:${s.port}"
-        h.net.text = "${s.network}/${s.security}" + if (s.fragment) " · frag" else ""
 
-        val cert = CertUi.of(s)
-        h.certChip.setBackgroundResource(cert.bgRes)
-        h.certIcon.setImageResource(cert.iconRes)
-        h.certIcon.setColorFilter(ctx.getColor(cert.colorRes))
-        h.certText.text = cert.short
-        h.certText.setTextColor(ctx.getColor(cert.colorRes))
+        val cert = CertUi.of(ctx, s)
+        val tlsCertificate = s.security.equals("tls", ignoreCase = true)
+        h.certDot.visibility = if (tlsCertificate) View.VISIBLE else View.GONE
+        if (tlsCertificate) {
+            val verified = cert.colorRes == R.color.ok
+            h.certDot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ctx.getColor(if (verified) R.color.ok else R.color.warn))
+            }
+            h.certDot.contentDescription = cert.description
+        } else {
+            h.certDot.contentDescription = null
+        }
 
         h.favorite.setColorFilter(ctx.getColor(if (s.favorite) R.color.white else R.color.faint))
-        h.favorite.contentDescription = if (s.favorite) "Remove from favorites" else "Add to favorites"
+        h.favorite.contentDescription = ctx.getString(if (s.favorite) R.string.remove_from_favorites else R.string.add_to_favorites)
         h.favorite.setOnClickListener { onFavorite(s) }
 
         val p = pings[s.id]
+        h.ping.typeface = AppFonts.value(ctx)
         when {
             p == null -> { h.ping.text = "- ms"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
             p > 0 -> {
@@ -82,12 +84,11 @@ class ServerAdapter(
                 h.ping.setTextColor(ctx.getColor(R.color.ok))
             }
             p == -2L -> { h.ping.text = "···"; h.ping.setTextColor(ctx.getColor(R.color.grey)) }
-            else -> { h.ping.text = "fail"; h.ping.setTextColor(ctx.getColor(R.color.err)) }
+            else -> { h.ping.text = ctx.getString(R.string.server_fail); h.ping.setTextColor(ctx.getColor(R.color.err)) }
         }
 
         h.card.setBackgroundResource(if (selected) R.drawable.bg_card_selected else R.drawable.bg_card)
-        h.divider.visibility = if (selected) View.VISIBLE else View.GONE
-        h.actions.visibility = if (selected) View.VISIBLE else View.GONE
+        h.actions.visibility = View.VISIBLE
         h.card.setOnClickListener { onSelect(s) }
         h.pingBtn.setOnClickListener { onPing(s) }
         h.share.setOnClickListener { onShare(s) }

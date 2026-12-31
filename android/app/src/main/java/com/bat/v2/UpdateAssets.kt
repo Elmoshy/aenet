@@ -1,48 +1,38 @@
 package com.bat.v2
 
-/**
- * Chooses the release APK that belongs to the build that is actually installed.
- *
- * A release carries one APK per architecture plus a universal one, and the updater must take the
- * matching file: a universal build updates from the universal APK, an arm64-v8a build from the
- * arm64-v8a APK, and an armeabi-v7a build from the armeabi-v7a APK. Falling back to another
- * architecture would either download a needlessly large file or hand a 32-bit ROM an APK it cannot
- * install, so [assetName] never picks a file for a different architecture.
- */
+/** Chooses the exact release APK label for the build that is actually installed. */
 object UpdateAssets {
 
     const val UNIVERSAL = "universal"
-    const val ARM64 = "arm64-v8a"
-    const val ARMV7 = "armeabi-v7a"
+    const val UNIVERSAL_64 = "universal-64"
+    const val UNIVERSAL_32 = "universal-32"
 
     private const val PREFIX = "AENET-Android-"
     private const val SUFFIX = ".apk"
 
     /**
-     * The tag of the installed build, read from the ABIs its own APK carries.
-     *
-     * An APK with more than one ABI is the universal build. An APK with exactly one ABI is that
-     * architecture. When the APK carries no native library at all, the device's own primary ABI is
-     * the best answer left.
+     * The release label for the installed APK's ABI set. A universal install carries both supported
+     * ABIs; an architecture-specific install carries one. If the APK has no native library, use the
+     * device's primary ABI as the best answer left.
      */
-    fun buildTag(libsInApk: Collection<String>, supportedAbis: List<String>): String {
+    fun releaseLabel(libsInApk: Collection<String>, supportedAbis: List<String>): String {
         val inApk = libsInApk.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
-        return when {
-            inApk.size > 1 -> UNIVERSAL
+        val abi = when {
+            inApk.size > 1 -> return UNIVERSAL
             inApk.size == 1 -> inApk[0]
             else -> supportedAbis.firstOrNull()?.trim().orEmpty()
         }
+        return when (abi) {
+            "arm64-v8a" -> UNIVERSAL_64
+            "armeabi-v7a" -> UNIVERSAL_32
+            else -> abi
+        }
     }
 
-    /** The release asset for [tag], or null when the release has no APK for that build. */
-    fun assetName(assetNames: Collection<String>, tag: String): String? {
-        if (tag.isBlank()) return null
-        val wanted = "$PREFIX$tag-"
-        return assetNames.firstOrNull { name ->
-            name.length > wanted.length + SUFFIX.length &&
-                name.startsWith(PREFIX, ignoreCase = true) &&
-                name.startsWith(wanted, ignoreCase = true) &&
-                name.endsWith(SUFFIX, ignoreCase = true)
-        }
+    /** The exact release asset for [label] and [releaseTag], or null if it is absent. */
+    fun assetName(assetNames: Collection<String>, label: String, releaseTag: String): String? {
+        if (label.isBlank() || releaseTag.isBlank()) return null
+        val expected = "$PREFIX$label-$releaseTag$SUFFIX"
+        return expected.takeIf { it in assetNames }
     }
 }
