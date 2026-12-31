@@ -173,9 +173,44 @@ jobs:
           APK_SIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
           [ -n "$APK_SIGNER" ] || { echo "::error::apksigner is missing"; exit 1; }
           cert_sha() {
-            "$APK_SIGNER" verify --print-certs "$1" 2>&1 \
-              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-              | head -n 1 | tr -d '[:space:]'
+            python3 - "$1" <<'PY'
+          import hashlib, struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          eocd = d.rfind(b'PK\x05\x06')
+          cd = struct.unpack('<I', d[eocd + 16:eocd + 20])[0]
+          j = d.rfind(b'APK Sig Block 42', 0, cd)
+          if j < 0:
+              sys.exit(1)
+          size = struct.unpack('<Q', d[j - 8:j])[0]
+          start = j + 16 - size - 8
+          block = d[start + 8:start + 8 + size]
+          off = 0
+          pairs = {}
+          while off < len(block) - 8:
+              ln = struct.unpack('<Q', block[off:off + 8])[0]
+              idv = struct.unpack('<I', block[off + 8:off + 12])[0]
+              pairs[idv] = block[off + 12:off + 8 + ln]
+              off += 8 + ln
+
+          def lp(b, o):
+              n = struct.unpack('<I', b[o:o + 4])[0]
+              return b[o + 4:o + 4 + n], o + 4 + n
+
+          for key in (0x7109871a, 0xf05368c0):
+              v = pairs.get(key)
+              if not v:
+                  continue
+              signers, _ = lp(v, 0)
+              signer, _ = lp(signers, 0)
+              sd, o = lp(signer, 0)
+              _, o = lp(sd, 0)
+              certs, _ = lp(sd, o)
+              cert, _ = lp(certs, 0)
+              print(hashlib.sha256(cert).hexdigest())
+              break
+          else:
+              sys.exit(1)
+          PY
           }
           TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
                    --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\")][0].tag_name")"
