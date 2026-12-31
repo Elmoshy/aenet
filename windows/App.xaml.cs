@@ -16,6 +16,15 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // the UI preview renderer runs alone: no single instance, no proxy, no engine
+        if (e.Args.Length == 2 && e.Args[0] == "--shot")
+        {
+            StartupUri = null;
+            Shot.Run(e.Args[1]);
+            Environment.Exit(0);
+            return;
+        }
+
         bool first;
         single = new Mutex(true, @"Local\AENET-single-instance", out first);
         showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\AENET-show");
