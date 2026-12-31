@@ -34,8 +34,11 @@ jobs:
       - name: Render every screen in both languages
         run: |
           $shots = Join-Path $env:GITHUB_WORKSPACE "shots"
-          $p = Start-Process -FilePath "out\AENET.exe" -ArgumentList "--shot", "`"$shots`"" -Wait -PassThru
-          Write-Host "exit code: $($p.ExitCode)"
+          $exe = (Resolve-Path "out\AENET.exe").Path
+          & $exe --shot $shots
+          Write-Host "exit code: $LASTEXITCODE"
+          $temp = Join-Path $env:TEMP "aenet-shot-error.txt"
+          if (Test-Path $temp) { Write-Host "::error::the renderer failed"; Get-Content $temp }
           $err = Join-Path $shots "error.txt"
           if (Test-Path $err) { Write-Host "::error::the renderer failed"; Get-Content $err }
           if (-not (Test-Path $shots)) { Write-Host "::error::no screenshot folder was written"; exit 1 }
