@@ -47,6 +47,11 @@ jobs:
           cp artifacts/AENET-android-release-set/AENET-Android-universal-32.apk \
             "out/AENET-Android-universal-32-${GITHUB_REF_NAME}.apk"
 
+          cp artifacts/AENET-android-release-set/AENET-Android-universal-64.apk \
+            "out/AENET-Android-arm64-v8a-${GITHUB_REF_NAME}.apk"
+          cp artifacts/AENET-android-release-set/AENET-Android-universal-32.apk \
+            "out/AENET-Android-armeabi-v7a-${GITHUB_REF_NAME}.apk"
+
           EXE="$(find artifacts/AENET-windows-setup -name '*.exe' -print -quit)"
           test -n "$EXE"
           cp "$EXE" "out/AENET-Windows-${GITHUB_REF_NAME}-Setup.exe"
@@ -71,6 +76,8 @@ jobs:
           for f in "out/AENET-Android-universal-${GITHUB_REF_NAME}.apk" \
                    "out/AENET-Android-universal-64-${GITHUB_REF_NAME}.apk" \
                    "out/AENET-Android-universal-32-${GITHUB_REF_NAME}.apk" \
+                   "out/AENET-Android-arm64-v8a-${GITHUB_REF_NAME}.apk" \
+                   "out/AENET-Android-armeabi-v7a-${GITHUB_REF_NAME}.apk" \
                    "out/AENET-Windows-${GITHUB_REF_NAME}-Setup.exe" \
                    "out/AENET-Windows-${GITHUB_REF_NAME}-Portable.zip" \
                    "out/SHA256SUMS.txt"; do
