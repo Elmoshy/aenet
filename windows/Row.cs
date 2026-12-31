@@ -42,6 +42,9 @@ public class Row : INotifyPropertyChanged
     // card detail line, split like Android: protocol · host ellipsizes on the
     // left while the transport stays pinned on the right, even at 360 wide
     public string DetailLeft => $"{S.Protocol.ToUpperInvariant()} · {S.Address}:{S.Port}";
+    /// the Android card splits the detail line into protocol, host:port and transport
+    public string ProtocolUpper => S.Protocol.ToUpperInvariant();
+    public string HostPort => $"{S.Address}:{S.Port}";
     public string Transport => $"{S.Network}/{S.Security}" + (S.Fragment ? " · frag" : "");
     public string FavoriteGlyph => S.Favorite ? "★" : "☆";
     public Brush FavoriteBrush => S.Favorite ? White : B("#6F6F6F");
@@ -71,6 +74,18 @@ public class Row : INotifyPropertyChanged
         : IsTls ? $"{Title} could not be verified. The connection still passes — that is your setting, and ÆNET never blocks it."
         : $"{Title} does not use TLS, so there is no certificate to verify.";
     public Brush CertBrush => IsPinned ? Ok : IsTls ? Warn : PlainFg;
+    /// the 7dp dot on the server card: green when the certificate is trusted, orange when it is not.
+    /// Detailed wording stays in the tooltip and in Diagnostics, like Android.
+    public Brush CertDotBrush => IsPinned ? Ok : Warn;
+    public Visibility CertDotVisibility => IsTls ? Visibility.Visible : Visibility.Collapsed;
+
+    bool live;
+    public bool IsLive
+    {
+        get => live;
+        set { if (live == value) return; live = value; N(nameof(LiveDotVisibility)); }
+    }
+    public Visibility LiveDotVisibility => live ? Visibility.Visible : Visibility.Collapsed;
     public Brush CertBg => IsPinned ? OkBg : IsTls ? WarnBg : PlainBg;
     public Brush CertBorder => IsPinned ? OkLine : IsTls ? WarnLine : PlainLine;
 
@@ -83,6 +98,8 @@ public class Row : INotifyPropertyChanged
         N(nameof(CertShort)); N(nameof(CertLong)); N(nameof(CertBadge)); N(nameof(CertTooltip));
         N(nameof(CertTitle)); N(nameof(CertDescription));
         N(nameof(CertBrush)); N(nameof(CertBg)); N(nameof(CertBorder));
+        N(nameof(CertDotBrush)); N(nameof(CertDotVisibility)); N(nameof(LiveDotVisibility));
+        N(nameof(ProtocolUpper)); N(nameof(HostPort));
     }
 
     string ping = "- ms";
