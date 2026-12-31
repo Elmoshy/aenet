@@ -101,7 +101,7 @@
                     android:id="@+id/connectionPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="2dp"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingBottom="4dp">
@@ -126,11 +126,8 @@
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:background="@drawable/bg_metric"
                                 android:gravity="center"
-                                android:orientation="vertical"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:orientation="vertical">
                                 <TextView
                                     android:id="@+id/tvDown"
                                     android:layout_width="match_parent"
@@ -160,11 +157,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:background="@drawable/bg_metric"
                                 android:gravity="center"
-                                android:orientation="vertical"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:orientation="vertical">
                                 <TextView
                                     android:id="@+id/tvUp"
                                     android:layout_width="match_parent"
@@ -226,11 +220,8 @@
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:background="@drawable/bg_metric"
                                 android:gravity="center"
-                                android:orientation="vertical"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:orientation="vertical">
                                 <TextView
                                     android:id="@+id/tvPingMetric"
                                     android:layout_width="match_parent"
@@ -260,11 +251,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
-                                android:background="@drawable/bg_metric"
                                 android:gravity="center"
-                                android:orientation="vertical"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp">
+                                android:orientation="vertical">
                                 <TextView
                                     android:id="@+id/tvDuration"
                                     android:layout_width="match_parent"
@@ -315,17 +303,6 @@
                         android:text="@string/no_server_selected"
                         android:textColor="@color/grey2"
                         android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/tvRoute"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:textColor="@color/faint"
-                        android:textSize="10sp"
-                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/tvError"
@@ -418,12 +395,12 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_add"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/add_server"
-                        android:padding="11dp"
+                        android:padding="10dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_add"
-                        android:tint="@color/bg" />
+                        android:tint="@color/white" />
                 </LinearLayout>
 
                 <TextView
