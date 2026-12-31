@@ -26,7 +26,7 @@ object LanguageSettings {
             activity.getString(R.string.language_english)
         )
         return AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.language_title)))
+            .setTitle(activity.getString(R.string.language_title))
             .setSingleChoiceItems(choices, selectedIndex()) { dialog, which ->
                 val locales = when (which) {
                     1 -> LocaleListCompat.forLanguageTags("ar")
