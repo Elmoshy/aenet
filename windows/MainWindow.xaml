@@ -10,6 +10,9 @@
         <!-- replaced at runtime with the pair that matches the chosen language -->
         <FontFamily x:Key="BodyFont">/Fonts/Body/#Archivo SemiBold</FontFamily>
         <FontFamily x:Key="DisplayFont">/Fonts/Display/#Archivo SemiBold</FontFamily>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
         <SolidColorBrush x:Key="Card" Color="#0B0B0B" />
         <SolidColorBrush x:Key="CardSel" Color="#161616" />
         <SolidColorBrush x:Key="Stroke" Color="#262626" />
@@ -361,12 +364,20 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center">
+            <Button x:Name="HomeBtn" Click="Home_Click" Cursor="Hand" Focusable="False" HorizontalAlignment="Left"
+                    ToolTip="{Binding [servers], Source={x:Static loc:Loc.I}}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Button.Template>
+                <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding [app_name], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Wide}}"
                            Foreground="White" FontSize="22" FontWeight="Bold" />
-                <TextBlock Text="{Binding [platform_name], Source={x:Static loc:Loc.I}, Converter={x:Static loc:Track.Wider}}"
+                <TextBlock Text="W&#x2009;I&#x2009;N&#x2009;D&#x2009;O&#x2009;W&#x2009;S"
                            Foreground="{StaticResource Faint}" FontSize="10.5" FontWeight="Bold" Margin="0,1,0,0" />
-            </StackPanel>
+                </StackPanel>
+            </Button>
             <Button x:Name="PingAllBtn" Grid.Column="1" Style="{StaticResource IconBtn}" Click="PingAll_Click"
                     ToolTip="{Binding [ping_all_servers], Source={x:Static loc:Loc.I}}">
                 <Viewbox Width="24" Height="24">
@@ -471,8 +482,6 @@
                     <TextBlock x:Name="SubText" FontFamily="{DynamicResource BodyFont}" Text="{Binding [no_server_selected], Source={x:Static loc:Loc.I}}"
                                Foreground="{StaticResource Grey2}" FontSize="12" TextAlignment="Center"
                                TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
-                    <TextBlock x:Name="RouteText" FontFamily="{DynamicResource BodyFont}" Foreground="{StaticResource Faint}" FontSize="10" TextAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Margin="0,1,0,0" Visibility="Collapsed" />
                     <TextBlock x:Name="ErrText" FontFamily="{DynamicResource BodyFont}" Foreground="{StaticResource Err}" FontSize="12" TextAlignment="Center"
                                TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
                 </StackPanel>
@@ -874,12 +883,12 @@
         <Grid x:Name="Scrim" Grid.RowSpan="2" Background="#99000000" Visibility="Collapsed" MouseLeftButtonDown="Scrim_Click" />
 
         <Border x:Name="DrawerPanel" Grid.RowSpan="2" Width="304" HorizontalAlignment="Right" Background="{StaticResource Card}"
-                Visibility="Collapsed">
+                FlowDirection="LeftToRight" Visibility="Collapsed">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="DrawerShift" X="304" />
             </Border.RenderTransform>
             <ScrollViewer VerticalScrollBarVisibility="Hidden">
-                <StackPanel Margin="0,16,0,16">
+                <StackPanel x:Name="DrawerContent" Margin="0,16,0,16">
                     <Button x:Name="DrawerSubs" Style="{StaticResource DrawerItem}" Tag="subs" Click="Drawer_Click">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="24" Height="24" VerticalAlignment="Center">
