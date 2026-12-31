@@ -20,7 +20,8 @@ public partial class App : Application
         // the UI preview renderer runs alone: no single instance, no proxy, no engine
         if (e.Args.Length >= 2 && e.Args[0].Trim('"') == "--shot")
         {
-            StartupUri = null;
+            // StartupUri is left alone: WPF creates that window after this method returns,
+            // and the renderer exits the process before then
             try
             {
                 Shot.Run(e.Args[1].Trim('"'));
