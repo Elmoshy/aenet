@@ -1,0 +1,62 @@
+name: Publish Windows files
+
+# Replaces the Windows files inside a release that already exists, under the same names, so a
+# fixed Windows build can go out without a new tag and without touching the Android files.
+# Run it by hand from the Actions tab and give it the tag to update (for example v2.2.0).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag whose Windows files are replaced
+        required: true
+        default: v2.2.0
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.tag }}
+    secrets: inherit
+
+  publish:
+    needs: [windows]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Replace the two Windows files and keep the checksums honest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -e
+          mkdir -p out old
+          EXE="$(find artifacts/AENET-windows-setup -name '*.exe' -print -quit)"
+          test -n "$EXE"
+          cp "$EXE" "out/AENET-Windows-${TAG}-Setup.exe"
+          (cd artifacts/AENET-windows-portable && zip -qr "$GITHUB_WORKSPACE/out/AENET-Windows-${TAG}-Portable.zip" .)
+
+          # the checksum list stays correct: the Android lines are kept as they are, the two
+          # Windows lines are recomputed from the files just built
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir old --clobber || true
+          cd out
+          sha256sum "AENET-Windows-${TAG}-Setup.exe" "AENET-Windows-${TAG}-Portable.zip" > windows.txt
+          if [ -f ../old/SHA256SUMS.txt ]; then
+            grep -v -e "AENET-Windows-${TAG}-Setup.exe" -e "AENET-Windows-${TAG}-Portable.zip" ../old/SHA256SUMS.txt > SHA256SUMS.txt || true
+          fi
+          cat windows.txt >> SHA256SUMS.txt
+
+          gh release upload "$TAG" "AENET-Windows-${TAG}-Setup.exe" "AENET-Windows-${TAG}-Portable.zip" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+          echo "the release now holds:"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name)  \(.size) bytes  \(.updatedAt)"'
