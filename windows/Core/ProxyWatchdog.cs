@@ -345,7 +345,8 @@ public static class ProxyWatchdog
             Check("the proxy goes on for a listening port", enabled);
             Check("windows points at 127.0.0.1:10809", now.server == "127.0.0.1:10809" && now.enable == 1, now.server ?? "none");
 
-            // 2. the app is gone (the kill case): the guard puts the user's settings back
+            // 2. the app is gone and xray died with it (the kill case): the guard puts the settings back
+            listener.Stop();
             Tick();
             now = ReadProxy();
             Check("the guard restores the user's own proxy", now.server == "corp.example:8080" && now.enable == 1, now.server ?? "none");
@@ -363,13 +364,15 @@ public static class ProxyWatchdog
             Check("another app's proxy is left alone", now.server == "other.example:3128" && now.enable == 1, now.server ?? "none");
 
             // 5. a tunnel that still answers is left alone even while the app is not running
+            listener = new TcpListener(IPAddress.Loopback, Engine.Http);
+            listener.Start();
             WriteProxy("127.0.0.1:10809", 1);
             Tick();
             Check("a proxy that still answers is left alone", ReadProxy().enable == 1);
+            listener.Stop();
             WriteProxy("corp.example:8080", 0);
 
             // 6. the guard process: quiet while the app lives, and it reacts in seconds when the app dies
-            listener.Stop();
             pretend = new Mutex(true, WindowMutex, out var first);
             if (!first) { pretend.Dispose(); pretend = null; }
             guard = StartGuard();
@@ -378,7 +381,7 @@ public static class ProxyWatchdog
             listener = new TcpListener(IPAddress.Loopback, Engine.Http);
             listener.Start();
             WriteProxy("127.0.0.1:10809", 1);
-            Thread.Sleep(2 * CheckEveryMs + 1500);
+            Thread.Sleep(CheckEveryMs + 2500);
             Check("the guard leaves the proxy alone while the app runs", ReadProxy().enable == 1);
 
             listener.Stop();                       // xray died with the app
