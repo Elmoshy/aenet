@@ -35,12 +35,45 @@ jobs:
       - name: Check the proxy guard
         run: |
           # the guard has to prove itself on a real Windows machine: the proxy only goes on for a
-          # listening port, a proxy left by a killed app is put back, and another app's proxy is untouched
+          # listening port, a proxy left by a killed app is put back, another app's proxy is untouched,
+          # and the guard reacts within seconds
           $exe = (Resolve-Path "out\AENET.exe").Path
           $p = Start-Process -FilePath $exe -ArgumentList "--proxy-guard-self-test" -Wait -PassThru
           $report = Join-Path $env:TEMP "aenet-proxy-guard.txt"
-          if (Test-Path $report) { Get-Content $report | Write-Host }
+          if (-not (Test-Path $report)) { Write-Host "::error::the self test wrote no report"; exit 1 }
+          Get-Content $report | Write-Host
           if ($p.ExitCode -ne 0) { Write-Host "::error::the proxy guard self test failed"; exit 1 }
+
+      - name: Hard kill test
+        run: |
+          # the real thing: the proxy is on, AENET is killed with no chance to clean up, and we measure
+          # how many seconds the guard takes to put Windows' own proxy back
+          $exe = (Resolve-Path "out\AENET.exe").Path
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 8
+          if ($app.HasExited) { Write-Host "::error::the app exited before the test"; exit 1 }
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 10809)
+          $listener.Start()
+          Set-ItemProperty -Path $key -Name ProxyServer -Value '127.0.0.1:10809'
+          Set-ItemProperty -Path $key -Name ProxyEnable -Value 1 -Type DWord
+          Start-Sleep -Seconds 8
+          $quiet = (Get-ItemProperty -Path $key).ProxyEnable
+          Write-Host "with the app running the guard left the proxy at $quiet (1 = untouched)"
+          $listener.Stop()
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          Stop-Process -Id $app.Id -Force
+          $gap = $null
+          while ($sw.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Milliseconds 100
+            if ((Get-ItemProperty -Path $key).ProxyEnable -eq 0) { $gap = [math]::Round($sw.Elapsed.TotalSeconds, 1); break }
+          }
+          Get-Process AENET -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($quiet -ne 1) { Write-Host "::error::the guard touched the proxy while the app was running"; exit 1 }
+          if ($null -eq $gap) { Write-Host "::error::the proxy was still on 30 s after the app was killed"; exit 1 }
+          Write-Host "the proxy came back $gap s after the kill"
+          Write-Host "::notice title=Hard kill test::the guard put the system proxy back $gap seconds after AENET was killed"
+          if ($gap -gt 10) { Write-Host "::error::the gap was $gap s, the guard should react in seconds"; exit 1 }
       - name: Fetch Xray engine
         run: |
           # v25.5.16 is the same Xray version NetMod ships. It still honors allowInsecure (new Xray removed it)
