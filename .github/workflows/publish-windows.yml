@@ -2,7 +2,11 @@ name: Publish Windows files
 
 # Replaces the Windows files inside a release that already exists, under the same names, so a
 # fixed Windows build can go out without a new tag and without touching the Android files.
-# Run it by hand from the Actions tab and give it the tag to update (for example v2.2.0).
+#
+# Two ways to start it, both of which publish into the tag named in the input or, for a push,
+# in .github/publish-trigger:
+#   - Actions tab -> Publish Windows files -> Run workflow, and give it the tag (for example v2.2.0)
+#   - edit .github/publish-trigger and push it
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +14,9 @@ on:
         description: The release tag whose Windows files are replaced
         required: true
         default: v2.2.0
+  push:
+    paths:
+      - '.github/publish-trigger'
 
 permissions:
   contents: write
@@ -18,7 +25,7 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
     with:
-      version: ${{ inputs.tag }}
+      version: ${{ inputs.tag || 'v2.2.0' }}
     secrets: inherit
 
   publish:
@@ -35,9 +42,14 @@ jobs:
       - name: Replace the two Windows files and keep the checksums honest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
+          TAG_INPUT: ${{ inputs.tag }}
         run: |
           set -e
+          TAG="$TAG_INPUT"
+          if [ -z "$TAG" ]; then TAG="$(head -n 1 .github/publish-trigger | tr -d '[:space:]')"; fi
+          test -n "$TAG"
+          echo "publishing into $TAG"
+
           mkdir -p out old
           EXE="$(find artifacts/AENET-windows-setup -name '*.exe' -print -quit)"
           test -n "$EXE"
