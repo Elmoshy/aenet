@@ -1,1 +1,2 @@
 v2.2.0
+# republished 2027-01-01 14:16 EET: the guard is now a background process that checks every five seconds
