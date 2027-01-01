@@ -53,7 +53,8 @@ Name: "{autodesktop}\ÆNET"; Filename: "{app}\AENET.exe"; Tasks: desktopicon
 Filename: "{app}\AENET.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; stop the app (Windows then kills xray with it) and make sure the system proxy is not left on
+; stop the app and the proxy guard (both are AENET.exe, and Windows then kills xray with the app),
+; and make sure the system proxy is not left on
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM AENET.exe"; Flags: runhidden; RunOnceId: "KillApp"
 ; and the proxy guard task goes with it
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""AENET Proxy Guard"""; Flags: runhidden; RunOnceId: "RemoveProxyGuard"
