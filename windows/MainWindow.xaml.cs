@@ -144,6 +144,9 @@ public partial class MainWindow : Window
             await CheckSubscriptionAutoUpdateAsync();
             await Task.Delay(1800);
             await CheckForUpdatesAsync(false);
+            // the proxy guard is installed in the background at startup: paint its real state once
+            ProxyWatchdog.Installed();
+            RefreshSettings();
         };
     }
 
@@ -381,6 +384,13 @@ public partial class MainWindow : Window
         SetFragment.IsEnabled = sel != null && sel.S.Protocol != "ss";
         SetEditBtn.IsEnabled = sel != null;
         SetPinBtn.IsEnabled = sel != null;
+        if (SetProxyText == null) return;
+        // what Windows is doing right now, and whether the guard that covers a hard kill is in place
+        bool proxyOn = SystemProxy.IsOn(Engine.Http);
+        bool answering = proxyOn && SystemProxy.Listening(Engine.Http, 150);
+        SetProxyText.Text = Loc.I[proxyOn ? (answering ? "proxy_on" : "proxy_on_dead") : "proxy_off"];
+        SetProxyText.Foreground = B(proxyOn ? (answering ? "#2ECC71" : "#FFB300") : "#8A8A8A");
+        SetProxyGuardText.Text = Loc.I[ProxyWatchdog.InstalledCached ? "proxy_guard_on" : "proxy_guard_off"];
     }
 
     void SetAutoPin_Click(object s, RoutedEventArgs e)

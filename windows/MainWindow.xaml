@@ -821,6 +821,16 @@
                                                FontSize="11.5" FontWeight="SemiBold" />
                                 </Border>
                             </Grid>
+                            <Border Background="{StaticResource Divider}" Height="1" />
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding [system_proxy], Source={x:Static loc:Loc.I}}" Style="{StaticResource SetRowTitle}" />
+                                    <TextBlock x:Name="SetProxyGuardText" Style="{StaticResource SetRowText}" Margin="0,3,12,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBlock x:Name="SetProxyText" Grid.Column="1" FontSize="12.5" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 
