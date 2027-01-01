@@ -153,16 +153,6 @@ public static class SystemProxy
         return true;
     }
 
-    /// kept for one commit so a caller that still uses the old pair compiles; the same two calls
-    public static void Set(bool on, int port)
-    {
-        if (on) Enable(port, "legacy call");
-        else Disable(port, "legacy call");
-    }
-
-    /// kept for the same reason
-    public static void ResetIfOurs() => ResetIfOurs(Engine.Http);
-
     /// <summary>
     /// switch the system proxy on, but only for a port that really answers. A system proxy that
     /// points at a closed port breaks the internet in every app on the machine, so a start that
