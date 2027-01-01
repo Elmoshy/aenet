@@ -39,16 +39,6 @@ public static class ProxyWatchdog
     /// how often the guard looks: five seconds, so a killed app costs seconds, not a minute
     public const int CheckEveryMs = 5000;
 
-    /// kept for the build that still starts the guard the old way
-    public const string Flag = GuardFlag;
-
-    /// kept for the same reason: one check, then leave
-    public static int RunOnce()
-    {
-        Tick();
-        return 0;
-    }
-
     public static string SelfTestReport => Path.Combine(Path.GetTempPath(), "aenet-proxy-guard.txt");
 
     static readonly object logGate = new object();
