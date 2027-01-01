@@ -32,6 +32,15 @@ jobs:
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Publish
         run: dotnet publish BatV2.csproj -c Release -o out -p:Version=$env:VERSION
+      - name: Check the proxy guard
+        run: |
+          # the guard has to prove itself on a real Windows machine: the proxy only goes on for a
+          # listening port, a proxy left by a killed app is put back, and another app's proxy is untouched
+          $exe = (Resolve-Path "out\AENET.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--proxy-guard-self-test" -Wait -PassThru
+          $report = Join-Path $env:TEMP "aenet-proxy-guard.txt"
+          if (Test-Path $report) { Get-Content $report | Write-Host }
+          if ($p.ExitCode -ne 0) { Write-Host "::error::the proxy guard self test failed"; exit 1 }
       - name: Fetch Xray engine
         run: |
           # v25.5.16 is the same Xray version NetMod ships. It still honors allowInsecure (new Xray removed it)
