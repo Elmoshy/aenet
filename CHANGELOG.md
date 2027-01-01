@@ -2,6 +2,9 @@
 All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [2.2.0]
+### Fixed
+- Windows: the system proxy can no longer outlive the tunnel. The proxy is switched on only after the engine really answers on 127.0.0.1:10809, it is switched off in the same second the engine dies or stops listening, and every path to Disconnected turns it off. A small guard that the app installs for itself on first run (a per-user scheduled task, no script and no admin) puts the user's own proxy settings back if the app is killed outright or the power goes out, and it never touches a proxy that is not ÆNET's. Every change is written to proxy.log next to servers.json, and Settings shows the proxy state and the guard.
+
 ### Changed
 - Both apps: server cards are one row each, country flags are drawn from the country code instead of the emoji font, and Home is at the top of the side drawer.
 - Windows: fixed 549x595 window with a left rail for the power button and the ping, duration, download and upload figures, servers in a single column, download and upload speeds read from the network adapters, a darker drawer, hover and press feedback, and minimize to the tray.
