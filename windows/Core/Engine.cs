@@ -24,6 +24,54 @@ public static class SystemProxy
     const string ProxyAddress = "127.0.0.1:10809";
     static readonly string[] Values = { "ProxyServer", "ProxyEnable" };
 
+    static string Address(int port) => "127.0.0.1:" + port;
+
+    /// the proxy value belongs to us: the port the app runs on, or the fixed one old builds wrote
+    static bool IsOurs(string value, int port) =>
+        value != null
+        && (string.Equals(value, Address(port), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, ProxyAddress, StringComparison.OrdinalIgnoreCase));
+
+    /// is Windows sending every app through our own port right now
+    public static bool IsOn(int port)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(Key, false);
+            if (k == null) return false;
+            if (k.GetValue("ProxyEnable", 0) is not int on || on == 0) return false;
+            return IsOurs(k.GetValue("ProxyServer") as string, port);
+        }
+        catch { return false; }
+    }
+
+    /// does something really accept a connection on the local port
+    public static bool Listening(int port, int timeoutMs = 400)
+    {
+        try
+        {
+            using var c = new TcpClient();
+            var connect = c.ConnectAsync("127.0.0.1", port);
+            if (!connect.Wait(timeoutMs)) return false;
+            return c.Connected;
+        }
+        catch { return false; }
+    }
+
+    /// wait for the engine to bind its port, so Windows is never pointed at a closed one
+    public static async Task<bool> WaitListeningAsync(int port, int timeoutMs, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            if (ct.IsCancellationRequested) return false;
+            if (Listening(port, 300)) return true;
+            try { await Task.Delay(120, ct); }
+            catch (OperationCanceledException) { return false; }
+        }
+        return Listening(port, 300);
+    }
+
     /// <summary>the proxy backup, whichever spelling wrote it (newest first)</summary>
     static RegistryKey OpenBackup(bool writable)
     {
@@ -73,19 +121,21 @@ public static class SystemProxy
             }
         }
         backup.SetValue("Saved", 1, RegistryValueKind.DWord);
+        ProxyWatchdog.Log("saved the user's own proxy settings before switching ours on");
     }
 
-    static void RestoreOriginal()
+    /// put the saved settings back. true = the proxy was ours and is the user's again.
+    static bool RestoreOriginal(int port, string reason)
     {
         using var current = Registry.CurrentUser.OpenSubKey(Key, true);
         using var backup = OpenBackup(false);
-        if (current == null || backup == null || backup.GetValue("Saved", 0) is not int saved || saved != 1) return;
+        if (current == null || backup == null || backup.GetValue("Saved", 0) is not int saved || saved != 1) return false;
         // Only restore if our proxy is still configured. Avoid overwriting changes made by the user or another app.
-        if (!string.Equals(current.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
+        if (!IsOurs(current.GetValue("ProxyServer") as string, port)) return false;
         if (current.GetValue("ProxyEnable", 0) is int enabled && enabled == 0)
         {
             DeleteBackups();
-            return; // the user disabled the proxy while ÆNET was running
+            return false; // the user disabled the proxy while ÆNET was running
         }
         foreach (var name in Values)
         {
@@ -99,38 +149,92 @@ public static class SystemProxy
         }
         DeleteBackups();
         Notify();
+        ProxyWatchdog.Log("system proxy restored to the user's own settings (" + reason + ")");
+        return true;
     }
 
+    /// kept for one commit so a caller that still uses the old pair compiles; the same two calls
     public static void Set(bool on, int port)
+    {
+        if (on) Enable(port, "legacy call");
+        else Disable(port, "legacy call");
+    }
+
+    /// kept for the same reason
+    public static void ResetIfOurs() => ResetIfOurs(Engine.Http);
+
+    /// <summary>
+    /// switch the system proxy on, but only for a port that really answers. A system proxy that
+    /// points at a closed port breaks the internet in every app on the machine, so a start that
+    /// never opened its port leaves Windows exactly as it was.
+    /// </summary>
+    public static bool Enable(int port, string reason)
     {
         try
         {
-            if (on) SaveOriginal();
-            if (!on) { RestoreOriginal(); return; }
+            if (!Listening(port, 500))
+            {
+                ProxyWatchdog.Log("system proxy NOT switched on: nothing answers on " + Address(port) + " (" + reason + ")");
+                return false;
+            }
+            SaveOriginal();
             using var k = Registry.CurrentUser.OpenSubKey(Key, true);
-            if (k == null) return;
-            k.SetValue("ProxyServer", $"127.0.0.1:{port}");
+            if (k == null) return false;
+            var already = IsOurs(k.GetValue("ProxyServer") as string, port)
+                          && k.GetValue("ProxyEnable", 0) is int on && on == 1;
+            k.SetValue("ProxyServer", Address(port));
             k.SetValue("ProxyEnable", 1, RegistryValueKind.DWord);
             Notify();
+            if (!already) ProxyWatchdog.Log("system proxy on " + Address(port) + " (" + reason + ")");
+            return true;
         }
-        catch { }
+        catch (Exception e)
+        {
+            ProxyWatchdog.Log("system proxy could not be switched on: " + e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>switch it off and put the user's settings back. Safe to call as often as you like.</summary>
+    public static void Disable(int port, string reason)
+    {
+        try
+        {
+            if (RestoreOriginal(port, reason)) return;
+            // no backup (an old build, or a key that is gone): only turn off the proxy that points at us
+            using var current = Registry.CurrentUser.OpenSubKey(Key, true);
+            if (current == null) return;
+            if (!IsOurs(current.GetValue("ProxyServer") as string, port)) return;
+            if (current.GetValue("ProxyEnable", 0) is int on && on == 0) return;
+            current.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
+            Notify();
+            ProxyWatchdog.Log("system proxy off (" + reason + ")");
+        }
+        catch (Exception e)
+        {
+            ProxyWatchdog.Log("system proxy could not be switched off: " + e.Message);
+        }
     }
 
     /// Restore saved user settings after a crash. For old app versions that did not save a backup,
     /// disable only the stale proxy that points at our local port.
-    public static void ResetIfOurs()
+    public static void ResetIfOurs(int port)
     {
         try
         {
             using var current = Registry.CurrentUser.OpenSubKey(Key, true);
             using var backup = OpenBackup(false);
-            if (!string.Equals(current?.GetValue("ProxyServer") as string, ProxyAddress, StringComparison.OrdinalIgnoreCase)) return;
-            if (backup?.GetValue("Saved", 0) is int saved && saved == 1) RestoreOriginal();
-            else
+            if (current == null) return;
+            if (!IsOurs(current.GetValue("ProxyServer") as string, port)) return;
+            if (backup?.GetValue("Saved", 0) is int saved && saved == 1)
             {
-                current.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
-                Notify();
+                RestoreOriginal(port, "left behind by the last run");
+                return;
             }
+            if (current.GetValue("ProxyEnable", 0) is int on && on == 0) return;
+            current.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
+            Notify();
+            ProxyWatchdog.Log("turned off a proxy left behind by the last run");
         }
         catch { }
     }
@@ -140,6 +244,8 @@ public static class Engine
 {
     public const int Socks = 10808;
     public const int Http = 10809;
+    /// what the window says when the engine started but never opened its http port
+    public const string PortNotReady = "the engine started but never opened port 10809, so the system proxy was left off";
     static Process proc;
 
     public static string LogPath => System.IO.Path.Combine(Store.Dir, "core.log");
@@ -502,6 +608,8 @@ public sealed class Guard
         {
             if (cts != null) cts.Cancel();
             Engine.Stop();
+            // the engine we just killed had the port: Windows must not be left pointing at it
+            SystemProxy.Disable(Engine.Http, "restarting the engine");
             cts = new CancellationTokenSource();
             ct = cts.Token;
         }
@@ -515,21 +623,54 @@ public sealed class Guard
         {
             if (cts != null) cts.Cancel();
             Engine.Stop();
-            SystemProxy.Set(false, Engine.Http);
+            SystemProxy.Disable(Engine.Http, "stopped by the user");
         }
         Changed?.Invoke("Disconnected", "", ""); // never raised while holding the lock (UI thread could deadlock)
     }
 
-    /// start engine + system proxy atomically. false = someone pressed Stop meanwhile, nothing is left running
-    bool Launch(Server s, int level, CancellationToken ct)
+    /// start the engine, wait for it to answer on its port, and only then point Windows at it.
+    /// false = nothing is left running and the system proxy was not switched on.
+    async Task<bool> LaunchAsync(Server s, int level, CancellationToken ct)
     {
         lock (gate)
         {
             if (ct.IsCancellationRequested) return false;
             Engine.Start(s, level);
-            SystemProxy.Set(true, Engine.Http);
-            return true;
         }
+        var up = await SystemProxy.WaitListeningAsync(Engine.Http, 15000, ct);
+        if (ct.IsCancellationRequested)
+        {
+            lock (gate) Engine.Stop();
+            return false;
+        }
+        if (!up)
+        {
+            lock (gate) Engine.Stop();
+            ProxyWatchdog.Log("the engine never opened 127.0.0.1:" + Engine.Http + "; the system proxy was left alone");
+            return false;
+        }
+        lock (gate)
+        {
+            if (ct.IsCancellationRequested) { Engine.Stop(); return false; }
+            SystemProxy.Enable(Engine.Http, "the engine is listening");
+        }
+        return true;
+    }
+
+    /// runs between health checks: null = 25 seconds passed with the engine alive and listening,
+    /// otherwise the reason it is gone, so the caller turns the proxy off in the same second
+    async Task<string> WatchAsync(CancellationToken ct)
+    {
+        for (int i = 0; i < 25; i++)
+        {
+            try { await Task.Delay(1000, ct); }
+            catch (OperationCanceledException) { return null; }
+            if (ct.IsCancellationRequested) return null;
+            if (!Engine.Running) return "engine stopped";
+            // the process can be alive with its port gone (a crash inside xray, a listener that died)
+            if (i % 2 == 1 && !SystemProxy.Listening(Engine.Http, 250)) return "the engine stopped answering on port " + Engine.Http;
+        }
+        return null;
     }
 
     async Task Loop(List<Server> list, int idx, CancellationToken ct)
@@ -546,20 +687,41 @@ public sealed class Guard
                 note = "";
                 if (await Engine.EnsurePinAsync(s, false)) Pinned?.Invoke(s);
                 if (ct.IsCancellationRequested) return;
-                if (!Launch(s, level, ct)) return;
+                var label = level > 0 ? $"{s.Name} (compat TLS {level})" : s.Name;
+                if (!await LaunchAsync(s, level, ct))
+                {
+                    if (ct.IsCancellationRequested) return;
+                    // nothing answers on 10809: a proxy from an earlier connection must not stay on
+                    SystemProxy.Disable(Engine.Http, "the engine did not open its port");
+                    Changed?.Invoke(connected ? "Retrying" : "Connecting", label, Engine.PortNotReady);
+                    await Task.Delay(4000, ct);
+                    continue;
+                }
                 await Task.Delay(2000, ct);
                 while (!ct.IsCancellationRequested)
                 {
                     bool ok = Engine.Running && await Engine.HealthAsync();
                     if (ct.IsCancellationRequested) return;
-                    var label = level > 0 ? $"{s.Name} (compat TLS {level})" : s.Name;
                     if (ok)
                     {
                         connected = true;
                         Engine.Verbose = false;
                         Changed?.Invoke("Connected", label, "");
-                        await Task.Delay(25000, ct);
-                        continue;
+                        // the health check is every 25 s; watch the engine itself in between so a dead
+                        // engine turns the system proxy off the moment it dies, not 25 s later
+                        var gone = await WatchAsync(ct);
+                        if (ct.IsCancellationRequested) return;
+                        if (gone == null) continue;
+                        SystemProxy.Disable(Engine.Http, gone);
+                        Changed?.Invoke("Retrying", label, gone);
+                        break;
+                    }
+                    if (!Engine.Running)
+                    {
+                        // the engine is gone: Windows must stop using our proxy before anything else
+                        SystemProxy.Disable(Engine.Http, "engine stopped");
+                        Changed?.Invoke(connected ? "Retrying" : "Connecting", label, "engine stopped");
+                        break;
                     }
                     var why = await Engine.DiagnoseAsync(s);
                     if (Engine.IsCertProblem(why) && await Engine.EnsurePinAsync(s, true))
@@ -589,7 +751,7 @@ public sealed class Guard
                 if (!ct.IsCancellationRequested)
                 {
                     Engine.Stop();
-                    SystemProxy.Set(false, Engine.Http);
+                    SystemProxy.Disable(Engine.Http, "guard error: " + e.Message);
                 }
             }
             if (!ct.IsCancellationRequested) Changed?.Invoke("Disconnected", "", e.Message);
