@@ -3,7 +3,7 @@ All notable changes are listed here. Format based on Keep a Changelog.
 
 ## [2.2.0]
 ### Fixed
-- Windows: the system proxy can no longer outlive the tunnel. The proxy is switched on only after the engine really answers on 127.0.0.1:10809, it is switched off in the same second the engine dies or stops listening, and every path to Disconnected turns it off. A small guard that the app installs for itself on first run (a per-user scheduled task, no script and no admin) puts the user's own proxy settings back if the app is killed outright or the power goes out, and it never touches a proxy that is not ÆNET's. Every change is written to proxy.log next to servers.json, and Settings shows the proxy state and the guard.
+- Windows: the system proxy can no longer outlive the tunnel. The proxy is switched on only after the engine really answers on 127.0.0.1:10809, it is switched off in the same second the engine dies or stops listening, and every path to Disconnected turns it off. A small guard process (`AENET.exe --proxy-guard`, no window, no WPF) runs for the whole session and checks every five seconds, so a killed app or a power cut costs seconds rather than a minute: it only ever restores the settings saved before ÆNET switched the proxy on and never touches a proxy that is not ÆNET's. A per-user scheduled task the app installs for itself starts the guard at logon and checks it once a minute as a fallback; both go away with the uninstall. Every change is written to proxy.log next to servers.json, and Settings shows the proxy state and the guard.
 
 ### Changed
 - Both apps: server cards are one row each, country flags are drawn from the country code instead of the emoji font, and Home is at the top of the side drawer.
