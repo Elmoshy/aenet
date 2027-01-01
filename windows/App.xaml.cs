@@ -16,20 +16,6 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // the scheduled task runs this same exe once a minute: put back a proxy that a killed app
-        // left behind, then leave without a window
-        if (e.Args.Any(a => a == ProxyWatchdog.Flag))
-        {
-            // Environment.Exit, not Shutdown: the exit code is what tells the task how it went, and no
-            // window may appear in this mode
-            Environment.Exit(ProxyWatchdog.RunOnce());
-        }
-        // the build runs this on a real Windows machine: it walks the whole proxy promise and writes a report
-        if (e.Args.Any(a => a == ProxyWatchdog.SelfTestFlag))
-        {
-            Environment.Exit(ProxyWatchdog.SelfTest());
-        }
-
         bool first;
         single = new Mutex(true, @"Local\AENET-single-instance", out first);
         showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\AENET-show");
@@ -50,9 +36,13 @@ public partial class App : Application
 
         SystemProxy.ResetIfOurs(Engine.Http); // leftover from a kill or a power cut
         KillStraysAtStart();
-        // the guard that covers a hard kill (End task, a power cut) is installed from inside the app,
-        // once, in the background: a normal user never runs a script
-        new Thread(() => { try { ProxyWatchdog.EnsureInstalled(); } catch { } }) { IsBackground = true }.Start();
+        // the guard that covers a hard kill (End task, a power cut) is installed and started from
+        // inside the app, once, in the background: a normal user never runs a script
+        new Thread(() =>
+        {
+            try { ProxyWatchdog.EnsureInstalled(); } catch { }
+            try { ProxyWatchdog.StartGuard(); } catch { }
+        }) { IsBackground = true }.Start();
 
         // if we crash, never leave the system proxy pointing at a dead port
         DispatcherUnhandledException += (s, ev) =>

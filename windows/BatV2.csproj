@@ -10,6 +10,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>AENET</AssemblyName>
+    <!-- the guard runs before WPF exists, so the app has its own Main -->
+    <StartupObject>BatV2.Program</StartupObject>
     <!-- the About box and the update check read this. The release build overrides it with the tag -->
     <Version>2.2.0</Version>
     <RootNamespace>BatV2</RootNamespace>
